@@ -13,7 +13,11 @@ from queue import Queue
 from pathlib import Path
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
-RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240")
+RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160")
+DESKTOP_PACKAGE = "com.droiddesk.workspace"
+DESKTOP_SIZE = "1920x1080/160"
+PROFILES = {"Tablet · 1280 × 800": RESOLUTIONS[0], "Media · 1920 × 1080": RESOLUTIONS[1], "Mobile · 720 × 1280": RESOLUTIONS[2], "Desktop · 1920 × 1080": DESKTOP_SIZE}
+AUDIO_MODES = ("Máy tính", "Điện thoại", "Cả hai (Android 13+)")
 
 def device_states(output):
     states = {}
@@ -50,7 +54,26 @@ def packages_from_output(output):
     return sorted({line[8:].strip() for line in output.splitlines()
                    if line.startswith("package:") and PACKAGE.fullmatch(line[8:].strip())})
 
-def app_command(scrcpy, serial, package, resolution, flags, audio=False):
+def session_options(flags, audio=False, screen_off=False, keep_awake=False, duplicate=False, codec="opus", power_on=True):
+    if codec not in ("opus","aac"):
+        raise ValueError("Unsupported audio codec")
+    args = []
+    if not audio:
+        args.append("--no-audio")
+    else:
+        args.extend(["--audio-codec="+codec, "--audio-buffer=100"])
+        if duplicate:
+            if "--audio-dup" not in flags:
+                raise ValueError("This scrcpy does not support audio duplication.")
+            args.append("--audio-dup")
+    for enabled, flag in ((screen_off,"--turn-screen-off"),(keep_awake,"--stay-awake"),(not power_on,"--no-power-on")):
+        if enabled:
+            if flag not in flags:
+                raise ValueError("Unsupported scrcpy option: "+flag)
+            args.append(flag)
+    return args
+
+def app_command(scrcpy, serial, package, resolution, flags, audio=False, **options):
     if not serial or not PACKAGE.fullmatch(package) or resolution not in RESOLUTIONS:
         raise ValueError("Select an authorized device, a valid package and a supported size.")
     if not all(f in flags for f in ("--new-display", "--start-app")):
@@ -61,9 +84,12 @@ def app_command(scrcpy, serial, package, resolution, flags, audio=False):
         args.append("--no-vd-destroy-content")
     if "--flex-display" in flags:
         args.append("--flex-display")
-    if not audio:
-        args.append("--no-audio")
+    args.extend(session_options(flags,audio=audio,**options))
     return args
+
+def mirror_command(scrcpy, serial, flags, **options):
+    if not serial: raise ValueError("Select an authorized device.")
+    return [scrcpy,"--serial="+serial,"--window-title=DroidDesk | Phone"] + session_options(flags,**options)
 
 def find_tools():
     home = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
@@ -88,9 +114,9 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.2 · All-in-One")
-        self.geometry("860x620")
-        self.minsize(720, 490)
+        self.title("DroidDesk Connect 0.3 · Workspace & Media")
+        self.geometry("1020x740")
+        self.minsize(840, 620)
         self.configure(bg="#172333")
         self.adb, self.scrcpy = find_tools()
         self.pool = ThreadPoolExecutor(max_workers=1)
@@ -103,8 +129,13 @@ class Connect(tk.Tk):
         self.connection = tk.StringVar(value="Checking bundled tools…")
         self.serial = tk.StringVar()
         self.search = tk.StringVar()
-        self.resolution = tk.StringVar(value=RESOLUTIONS[0])
-        self.audio = tk.BooleanVar(value=False)
+        self.profile = tk.StringVar(value=list(PROFILES)[0])
+        self.audio_mode = tk.StringVar(value=AUDIO_MODES[0])
+        self.codec = tk.StringVar(value="opus")
+        self.screen_off = tk.BooleanVar(value=False)
+        self.keep_awake = tk.BooleanVar(value=True)
+        self.audio_owners = set()
+        self.power_owners = set()
         self.status = tk.StringVar(value="Connect an authorized Android device.")
         style = ttk.Style(self)
         style.theme_use("clam")
@@ -128,7 +159,18 @@ class Connect(tk.Tk):
         ttk.Button(actions, text="Connect Wi-Fi", command=self.connect_wifi).pack(side="left", padx=5)
         ttk.Button(actions, text="Test connection", command=self.test_connection).pack(side="left")
         ttk.Button(actions, text="Test app window", command=self.test_window).pack(side="left", padx=5)
-        ttk.Label(body, text="Search package name").pack(anchor="w", pady=(16,4))
+        opts=ttk.Frame(body); opts.pack(fill="x",pady=(16,4))
+        ttk.Label(opts,text="Màn hình ảo").pack(side="left")
+        ttk.Combobox(opts,textvariable=self.profile,values=list(PROFILES),state="readonly",width=26).pack(side="left",padx=7)
+        ttk.Label(opts,text="Âm thanh").pack(side="left")
+        ttk.Combobox(opts,textvariable=self.audio_mode,values=AUDIO_MODES,state="readonly",width=20).pack(side="left",padx=7)
+        ttk.Combobox(opts,textvariable=self.codec,values=("opus","aac"),state="readonly",width=7).pack(side="left")
+        opts2=ttk.Frame(body); opts2.pack(fill="x",pady=(4,8))
+        ttk.Checkbutton(opts2,text="Tắt màn hình điện thoại khi mở",variable=self.screen_off).pack(side="left")
+        ttk.Checkbutton(opts2,text="Giữ thức khi cắm sạc",variable=self.keep_awake).pack(side="left",padx=10)
+        ttk.Button(opts2,text="Mở Desktop DroidDesk",command=self.open_desktop).pack(side="right")
+        ttk.Label(body,text="Alt+O: tắt màn hình · Alt+Shift+O: bật lại · Alt+R: yêu cầu xoay",foreground="#a8c7e3").pack(anchor="w")
+        ttk.Label(body, text="Tìm ứng dụng (package)").pack(anchor="w", pady=(10,4))
         ttk.Entry(body, textvariable=self.search).pack(fill="x")
         self.search.trace_add("write", lambda *_: self.filter_apps())
         self.apps = tk.Listbox(body, bg="#23354b", fg="#e5eefb", selectbackground="#4679a6",
@@ -136,8 +178,7 @@ class Connect(tk.Tk):
         self.apps.pack(fill="both", expand=True, pady=8)
         self.apps.bind("<Double-Button-1>", lambda e: self.open_app())
         row = ttk.Frame(body); row.pack(fill="x")
-        ttk.Combobox(row, textvariable=self.resolution, values=RESOLUTIONS, state="readonly", width=19).pack(side="left")
-        ttk.Checkbutton(row, text="Audio", variable=self.audio).pack(side="left", padx=8)
+        ttk.Label(row,text="Mỗi điện thoại: 1 phiên thu âm / giữ thức").pack(side="left")
         ttk.Button(row, text="Open selected app", command=self.open_app).pack(side="right", padx=3)
         ttk.Button(row, text="Mirror phone", command=self.mirror).pack(side="right", padx=3)
         ttk.Label(body, textvariable=self.status, wraplength=780).pack(anchor="w", pady=(14,0))
@@ -171,6 +212,8 @@ class Connect(tk.Tk):
             process, log = p
             if process.poll() is not None:
                 del self.processes[key]
+                self.audio_owners.discard(key)
+                self.power_owners.discard(key)
                 log.seek(0)
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
@@ -257,9 +300,7 @@ class Connect(tk.Tk):
     def test_window(self):
         serial = self.serial.get()
         if self.busy or not serial or not self.scrcpy: return
-        resolution = self.resolution.get()
-        self.submit(lambda: app_command(self.scrcpy,serial,"com.android.settings",resolution,run([self.scrcpy,"--help"])),
-                    lambda cmd: self.start_window((serial,"com.android.settings"),cmd))
+        self.launch_session("com.android.settings", PROFILES[self.profile.get()], test=True)
 
     def device_changed(self):
         self.packages = []
@@ -287,7 +328,7 @@ class Connect(tk.Tk):
             if q in package.lower():
                 self.apps.insert("end", package)
 
-    def start_window(self, key, cmd):
+    def start_window(self, key, cmd, audio_owner=False, power_owner=False):
         if key in self.processes:
             self.status.set("This session is already open; use its existing window.")
             return
@@ -299,27 +340,60 @@ class Connect(tk.Tk):
                 log.close()
                 raise
             self.processes[key] = (process, log)
-            self.status.set("Window requested: "+key[1]+". Actual launch depends on Android support.")
+            if audio_owner: self.audio_owners.add(key)
+            if power_owner: self.power_owners.add(key)
+            self.status.set("Đã yêu cầu mở "+key[1]+". Kiểm tra hình ảnh và âm thanh thực tế; Alt+O / Alt+Shift+O.")
         except OSError as exc:
             self.status.set(str(exc))
 
-    def open_app(self):
-        selection = self.apps.curselection()
+    def launch_session(self, package=None, resolution=None, test=False):
         serial = self.serial.get()
-        if self.busy or not selection or not serial or not self.scrcpy:
-            self.status.set("Select a device and app.")
-            return
-        package = self.apps.get(selection[0])
-        res, audio = self.resolution.get(), self.audio.get()
+        if self.busy or not serial or self.states.get(serial)!="device" or not self.scrcpy:
+            self.status.set("Chọn điện thoại đã cấp quyền; nếu đang quét hãy thử lại."); return
+        key=(serial,package or "phone")
+        if key in self.processes:
+            self.status.set("Cửa sổ này đã được mở."); return
+        mode = self.audio_mode.get()
+        audio = not test and mode != AUDIO_MODES[1] and not any(k[0]==serial for k in self.audio_owners)
+        duplicate = audio and mode == AUDIO_MODES[2]
+        if not test and mode != AUDIO_MODES[1] and not audio:
+            if not messagebox.askyesno("Âm thanh","Một phiên khác đang thu âm thanh toàn điện thoại. Mở thêm cửa sổ không thu âm?",parent=self):
+                return
+        first = not any(k[0]==serial for k in self.processes)
+        screen_off = not test and self.screen_off.get() and first
+        keep_awake = not test and self.keep_awake.get() and first
+        codec = self.codec.get()
         def make():
-            return app_command(self.scrcpy,serial,package,res,run([self.scrcpy,"--help"]),audio)
-        self.submit(make, lambda cmd: self.start_window((serial,package),cmd))
+            flags=run([self.scrcpy,"--help"])
+            sdk=run([self.adb,"-s",serial,"shell","getprop","ro.build.version.sdk"]).strip()
+            api=int(sdk) if sdk.isdecimal() else 0
+            if audio and api<30:
+                raise ValueError("Chuyển âm thanh cần Android 11+. Chọn Điện thoại để mở.")
+            if duplicate and api<33:
+                raise ValueError("Phát cả hai cần Android 13+. Chọn Máy tính.")
+            if package==DESKTOP_PACKAGE:
+                if not run([self.adb,"-s",serial,"shell","pm","path",DESKTOP_PACKAGE]).strip().startswith("package:"):
+                    raise ValueError("Cài DroidDesk Android v0.8+ trước khi mở Desktop.")
+            opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
+            return app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
+        def done(cmd):
+            if self.serial.get()!=serial or self.states.get(serial)!="device":
+                self.status.set("Thiết bị đã thay đổi; yêu cầu mở bị hủy."); return
+            self.start_window(key,cmd,audio,keep_awake)
+        self.submit(make,done)
+
+    def open_app(self):
+        selection=self.apps.curselection()
+        if not selection:
+            self.status.set("Chọn ứng dụng trước."); return
+        self.launch_session(self.apps.get(selection[0]),PROFILES[self.profile.get()])
+
+    def open_desktop(self):
+        self.launch_session(DESKTOP_PACKAGE,DESKTOP_SIZE)
 
     def mirror(self):
-        serial = self.serial.get()
-        if serial and self.scrcpy:
-            self.start_window((serial,"phone"),[self.scrcpy,"--serial="+serial,"--window-title=DroidDesk | Phone"])
-
+        self.launch_session()
+ 
     def close(self):
         if self.processes and not messagebox.askyesno("Exit", "Close launcher? Existing scrcpy windows will remain open."):
             return
