@@ -1,0 +1,85 @@
+name: DroidDesk v0.8.0 APK Release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - DroidDesk-v0.6.0-Hardware-Lab-source.zip
+      - .github/workflows/droiddesk-v08.yml
+      - patches/v0.8.0-workspace.py
+      - patches/v0.7.0-upgrade.py
+      - patches/v0.6.0-input-device-ids.patch
+permissions:
+  contents: read
+concurrency:
+  group: droiddesk-v080-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract exact v0.6.0 source
+        run: |
+          echo '02f3694c870a6bb6a2f1a065e9c5716e41cc86ffa0ec0a2f3983e6a2fb29ebc1  DroidDesk-v0.6.0-Hardware-Lab-source.zip' | sha256sum -c -
+          unzip -q DroidDesk-v0.6.0-Hardware-Lab-source.zip -d source
+          test -f source/DroidDesk/app/build.gradle.kts
+      - name: Apply tracked source compatibility fix
+        working-directory: source/DroidDesk
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/patches/v0.6.0-input-device-ids.patch"
+          git apply "$GITHUB_WORKSPACE/patches/v0.6.0-input-device-ids.patch"
+      - name: Apply v0.7.0 source upgrade
+        run: python3 patches/v0.7.0-upgrade.py source/DroidDesk
+      - name: Apply v0.8.0 workspace entry
+        run: python3 patches/v0.8.0-workspace.py source/DroidDesk
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Use hosted Android SDK and install only required packages
+        run: |
+          test -d "$ANDROID_HOME"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          "$sdkmanager" --version
+          "$sdkmanager" 'platforms;android-35' 'build-tools;34.0.0'
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/apksigner"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run host-side and Android tests, lint and build
+        working-directory: source/DroidDesk
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      - name: Verify signature and checksum
+        run: |
+          mkdir -p dist
+          cp source/DroidDesk/app/build/outputs/apk/debug/app-debug.apk dist/DroidDesk.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs dist/DroidDesk.apk
+          (cd dist && sha256sum DroidDesk.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidDesk-v080-debug-APK
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DroidDesk-v080-debug-APK
+          path: dist
+      - name: Publish v0.8.0 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh release view v0.8.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Existing release preserved'; exit 0; fi
+          gh release create v0.8.0 dist/DroidDesk.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'DroidDesk v0.8.0 Workspace' --notes 'Debug-signed Android 10+ test APK. Secondary-display entry for Connect desktop workspace; virtual and physical display compatibility require device tests. Debug signing key may differ from earlier builds.'
