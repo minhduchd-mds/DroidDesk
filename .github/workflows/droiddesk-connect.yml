@@ -1,4 +1,4 @@
-name: DroidDesk Connect Desktop Release
+name: DroidDesk Connect All-in-One Release
 on:
   workflow_dispatch:
   push:
@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v010
+  group: droiddesk-connect-v020
   cancel-in-progress: false
 jobs:
   package:
@@ -40,22 +40,13 @@ jobs:
       - name: Build companion
         working-directory: pc-connect
         run: python -m PyInstaller --noconfirm --clean --onefile --name DroidDeskConnect connect.py
-      - name: Package executable and documentation
+      - name: Bundle and validate official scrcpy and adb
         working-directory: pc-connect
-        shell: python
-        run: |
-          import pathlib, zipfile
-          target = "${{ matrix.target }}"
-          p = pathlib.Path("dist") / ("DroidDeskConnect.exe" if target.startswith("Windows") else "DroidDeskConnect")
-          assert p.is_file()
-          with zipfile.ZipFile("DroidDeskConnect-"+target+".zip","w",zipfile.ZIP_DEFLATED) as z:
-              z.write(p,p.name)
-              z.write("README.md","README.md")
-              z.write("connect.py","connect.py")
+        run: python package_all.py ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
           name: connect-${{ matrix.target }}
-          path: pc-connect/DroidDeskConnect-*.zip
+          path: pc-connect/DroidDeskConnect-All-in-One-*.zip
           if-no-files-found: error
   publish:
     needs: package
@@ -74,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.1.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.1.0" --notes "Experimental Windows/macOS companion; requires official scrcpy and ADB separately. Unsigned desktop executables. Unit tests and packaging only; physical Android connection and real app windows not validated. macOS: extract, chmod +x DroidDeskConnect if necessary, launch from Terminal; source included."
+          if gh release view connect-v0.2.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.2.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.2.0 All-in-One" --notes "Portable experimental Windows/macOS companion with pinned official scrcpy v3.3.4 and ADB included. Automatic device scan, Wi-Fi pairing and connection/window test buttons. Unsigned/not notarized. USB debugging and computer approval required; some Windows devices need OEM drivers. Physical Android connection not yet validated. Extract the entire ZIP; see README."
