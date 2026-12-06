@@ -1,17 +1,21 @@
-# DroidDesk Connect 0.1.0 (experimental)
-Windows/macOS companion for DroidDesk Android. Runs Android apps on the PHONE and displays each session in a real resizable host window using scrcpy virtual displays. Does not execute Android binaries natively on desktop. HDMI is not required.
+# DroidDesk Connect 0.2.0 — All-in-One (experimental)
+Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
 
-## Setup
-- Install official recent scrcpy with --new-display and --start-app: https://github.com/Genymobile/scrcpy/releases
-- Windows: extract official scrcpy ZIP; place adb.exe, scrcpy.exe and ALL accompanying files in a tools folder beside DroidDeskConnect.exe, or add official scrcpy folder to PATH.
-- macOS: install scrcpy and adb (Homebrew: brew install scrcpy; brew install --cask android-platform-tools). Launch the binary from Terminal if GUI PATH is missing. The experimental binary is not Apple-notarized. Alternatively run source using Python 3.11+ with tkinter: python3 connect.py.
-- Enable Android Developer options and USB debugging; connect a DATA cable, unlock phone and approve the computer fingerprint. Do not approve unknown computers.
-- Android 11+ wireless: enable Wireless debugging on a trusted private network, use adb pair IP:PAIR_PORT and enter the code interactively, then adb connect IP:DEBUG_PORT (different port). Refresh devices in Connect. No automatic legacy port 5555 exposure. Disconnect and turn off debugging when finished.
-- Select device, load packages, choose an app, open selected app. Repeat for different packages. Use Mirror phone if virtual displays are unsupported. Search com.droiddesk.workspace to find DroidDesk if installed under that package.
-- App list contains package identifiers, including non-launchable system packages. Some Android/OEM policies, DRM, secure screens, camera, single-task apps and encoder limits can prevent independent display sessions. Audio is off by default to reduce simultaneous session conflicts.
-- Closing a virtual display may move apps back to the phone or terminate their Activity; save work first. Closing Connect leaves scrcpy windows open.
-- Local only, no server, account, telemetry, APK installation or third-party downloads at runtime. ADB is powerful: use trusted devices and revoke access when done.
+## Start
+1. Download the All-in-One ZIP for your operating system and CPU. Extract the entire folder, keeping tools/ alongside the executable.
+2. Windows x64: run DroidDeskConnect.exe. macOS Intel or Apple Silicon: open Launch-DroidDesk.command, or run ./DroidDeskConnect from Terminal in the extracted directory. If executable permissions are missing, use chmod +x DroidDeskConnect Launch-DroidDesk.command tools/adb tools/scrcpy. The companion is unsigned/not notarized; verify checksums before approving execution.
+3. On Android, enable Developer options and USB debugging. Use a data-capable cable, unlock the phone, and approve only the trusted computer fingerprint. Some Windows phones need their OEM USB driver; never install random drivers.
+4. Connect automatically scans every 3 seconds. Select the authorized device, then click Test connection. This checks ADB authorization, model, SDK and scrcpy CLI features.
+5. Click Test app window to open Android Settings in an independent virtual display. Verify the window is visible, can resize and responds to keyboard/mouse. This is the physical test, not an automatic pass.
+6. Search installed package identifiers and open selected app. Repeat for other apps; Mirror phone is the fallback.
+7. Wi-Fi (Android 11+): on a trusted network, enable Wireless debugging. Click Pair Wi-Fi, enter the IP and pairing port plus six-digit code from the phone. Then click Connect Wi-Fi using the separate debugging port displayed on the main Wireless debugging screen. No legacy port 5555 exposure. Revoke access when done.
 
-## Tests
-python -m unittest discover -s . -p 'test_*.py' -v
-Tests cover parsing and command construction; physical Android connection, real app windows and macOS/Windows GUI runtime require device testing.
+## Dependencies
+Official scrcpy v3.3.4 static archive, ADB and server bundled unchanged in tools/. SHA-256 checked against pinned upstream docs during CI. Original notices are preserved; see THIRD-PARTY.txt. No separate Python, scrcpy or ADB installation for portable builds. No network download at runtime, except explicitly requested ADB Wi-Fi connection. ADB server uses local defaults; approve only trusted computers.
+
+## Limits
+App list uses package identifiers, not icons. Some non-launchable packages, secure screens, OEM policies, DRM, Android version and encoder constraints may prevent independent windows. Audio is off by default. Closing launcher leaves scrcpy windows open. Save work before closing a virtual display. Actual USB connection, app streaming and multi-window behavior require physical phone testing. This is not an Android emulator.
+
+## QA
+python -m unittest discover -p 'test_*.py' -v
+CI verifies packaged ADB/scrcpy versions and CLI flags, not physical devices.
