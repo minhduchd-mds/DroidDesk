@@ -1,4 +1,4 @@
-# DroidDesk Connect 0.3.0 — Workspace & Media (experimental)
+# DroidDesk Connect 0.4.0 — Multi Window (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
 
 ## Start
@@ -10,9 +10,14 @@ Portable Windows/macOS companion. Android apps run on the phone and appear in se
 6. Search installed package identifiers and open selected app. Repeat for other apps; Mirror phone is the fallback.
 7. Wi-Fi (Android 11+): on a trusted network, enable Wireless debugging. Click Pair Wi-Fi, enter the IP and pairing port plus six-digit code from the phone. Then click Connect Wi-Fi using the separate debugging port displayed on the main Wireless debugging screen. No legacy port 5555 exposure. Revoke access when done.
 
+## Independent windows from Workspace
+Install Android v0.9 debug APK and use the Connect v0.4 "Mở Desktop DroidDesk" button. The authorized ADB connection writes an expiring session token in DroidDesk's private app directory using run-as. Desktop clicks on the scrcpy virtual display append a bounded package-launch request to that directory; Connect polls only this private mailbox. No network listener, root, global Android setting change or third-party overlay. If the PC is not active, the scrcpy desktop refuses to open a full-screen app rather than obscuring the Dock. The feature requires a debuggable APK and an Android display named scrcpy.
+The host opens each app in an independent portrait virtual display, initially placed near the right side of the host screen. Use the OS title bar to minimize, maximize, resize or close. The workspace remains open behind it. Closing an app window destroys that virtual display (not a global force-stop); save work first. Up to three child sessions plus workspace; audio remains with the original owner. The device encoder can support fewer sessions. Native HDMI mode retains Android system freeform behavior; this feature does not grant native WindowManager privileges.
+If routing fails, launch the app directly from Connect's package list. Physical validation: open Desktop, click app icon, verify separate window, close window, verify workspace remains; repeat with two apps and minimize/restore. Verify screen-off and audio. 
+
 ## Workspace and media
 - Mobile (720×1280), Tablet (1280×800), Media (1920×1080/240 dpi), and Desktop (1920×1080/160 dpi) create separate virtual-display geometries. Applications may still enforce portrait or mobile UI.
-- Install DroidDesk Android v0.8+ from Releases, then use "Mở Desktop DroidDesk" to request a Full HD desktop on a secondary virtual display. This is a real Android launcher session, not guaranteed OEM freeform support.
+- Install DroidDesk Android v0.9+ from Releases, then use "Mở Desktop DroidDesk" to request a Full HD desktop on a secondary virtual display. This is a real Android launcher session, not guaranteed OEM freeform support.
 - "Tắt màn hình điện thoại khi mở" requests scrcpy screen-off at the start of the first session. "Giữ thức khi cắm sạc" requests stay-awake while charging. Unlock first, particularly on Android 11. Screen-off is not power-off or a lock-screen bypass. In a scrcpy window, left Alt+O turns the screen off, Alt+Shift+O restores it; physical power button is the fallback. Device-specific behavior must be verified.
 - Audio defaults to computer; select "Điện thoại" to avoid capture. "Cả hai" needs Android 13+ and apps can opt out. Audio forwarding is whole-device, not per-app. One capture session per selected device in Connect; later windows can be opened muted. Closing the owner ends capture; reopen a window to resume. Do not run another audio-capturing scrcpy instance at the same time.
 - If Opus encoding fails, choose AAC and reopen. If video works but sound does not, check the Windows output device/volume, unlock the phone, and test a normal local media file. DRM/secure content and OEM policies can prevent playback/capture.
