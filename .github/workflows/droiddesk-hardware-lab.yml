@@ -1,0 +1,64 @@
+name: DroidDesk v0.6.0 APK Release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - DroidDesk-v0.6.0-Hardware-Lab-source.zip
+permissions:
+  contents: read
+concurrency:
+  group: droiddesk-v060-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and extract exact v0.6.0 source
+        run: |
+          echo '02f3694c870a6bb6a2f1a065e9c5716e41cc86ffa0ec0a2f3983e6a2fb29ebc1  DroidDesk-v0.6.0-Hardware-Lab-source.zip' | sha256sum -c -
+          unzip -q DroidDesk-v0.6.0-Hardware-Lab-source.zip -d source
+          test -f source/DroidDesk/app/build.gradle.kts
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Run host-side and Android tests, lint and build
+        working-directory: source/DroidDesk
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+      - name: Verify signature and checksum
+        run: |
+          mkdir -p dist
+          cp source/DroidDesk/app/build/outputs/apk/debug/app-debug.apk dist/DroidDesk.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs dist/DroidDesk.apk
+          (cd dist && sha256sum DroidDesk.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidDesk-debug-APK
+          path: dist/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: DroidDesk-debug-APK
+          path: dist
+      - name: Publish v0.6.0 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          gh release create v0.6.0 dist/DroidDesk.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'DroidDesk v0.6.0 Hardware & Window Lab' --notes 'Debug-signed Android 10+ test APK. HDMI and freeform compatibility require physical device validation. CI debug key may change between builds.'
