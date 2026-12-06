@@ -7,6 +7,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import ipaddress
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
@@ -167,9 +168,14 @@ class Connect(tk.Tk):
             else:
                 done(value)
         for key, p in list(self.processes.items()):
-            if p.poll() is not None:
+            process, log = p
+            if process.poll() is not None:
                 del self.processes[key]
-                self.status.set("Window closed: " + key[1] + " (exit " + str(p.returncode) + ")")
+                log.seek(0)
+                details = log.read().decode("utf-8", errors="replace").strip().splitlines()
+                log.close()
+                suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
+                self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
         self.after(150, self.drain)
 
     def auto_refresh(self):
@@ -251,7 +257,8 @@ class Connect(tk.Tk):
     def test_window(self):
         serial = self.serial.get()
         if self.busy or not serial or not self.scrcpy: return
-        self.submit(lambda: app_command(self.scrcpy,serial,"com.android.settings",self.resolution.get(),run([self.scrcpy,"--help"])),
+        resolution = self.resolution.get()
+        self.submit(lambda: app_command(self.scrcpy,serial,"com.android.settings",resolution,run([self.scrcpy,"--help"])),
                     lambda cmd: self.start_window((serial,"com.android.settings"),cmd))
 
     def device_changed(self):
@@ -285,7 +292,13 @@ class Connect(tk.Tk):
             self.status.set("This session is already open; use its existing window.")
             return
         try:
-            self.processes[key] = subprocess.Popen(cmd, shell=False, env={**os.environ, "ADB": self.adb}, cwd=str(Path(self.scrcpy).parent), **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+            log = tempfile.TemporaryFile()
+            try:
+                process = subprocess.Popen(cmd, shell=False, env={**os.environ, "ADB": self.adb}, cwd=str(Path(self.scrcpy).parent), stdout=log, stderr=subprocess.STDOUT, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+            except OSError:
+                log.close()
+                raise
+            self.processes[key] = (process, log)
             self.status.set("Window requested: "+key[1]+". Actual launch depends on Android support.")
         except OSError as exc:
             self.status.set(str(exc))
@@ -310,6 +323,8 @@ class Connect(tk.Tk):
     def close(self):
         if self.processes and not messagebox.askyesno("Exit", "Close launcher? Existing scrcpy windows will remain open."):
             return
+        for process, log in self.processes.values():
+            log.close()
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.destroy()
 
