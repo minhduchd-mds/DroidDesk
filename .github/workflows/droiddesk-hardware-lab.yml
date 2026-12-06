@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - DroidDesk-v0.6.0-Hardware-Lab-source.zip
+      - .github/workflows/droiddesk-hardware-lab.yml
 permissions:
   contents: read
 concurrency:
@@ -25,8 +26,15 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-35' 'build-tools;34.0.0'
+      - name: Use hosted Android SDK and install only required packages
+        run: |
+          test -d "$ANDROID_HOME"
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then sdkmanager="$(command -v sdkmanager)"; fi
+          "$sdkmanager" --version
+          "$sdkmanager" 'platforms;android-35' 'build-tools;34.0.0'
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/34.0.0/apksigner"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
