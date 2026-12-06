@@ -1,5 +1,5 @@
 import unittest
-from connect import devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary
+from connect import devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary, session_options, mirror_command, DESKTOP_SIZE, DESKTOP_PACKAGE
 
 class ConnectTests(unittest.TestCase):
     def test_devices(self):
@@ -35,6 +35,26 @@ class ConnectTests(unittest.TestCase):
         self.assertEqual(cmd,["adb","pair","192.168.1.20:1234"])
         with self.assertRaises(ValueError):
             pair_command("adb","192.168.1.20:1234","123")
+
+    def test_screen_off_and_audio(self):
+        flags="--turn-screen-off --stay-awake --no-power-on --new-display --start-app"
+        cmd=app_command("scrcpy","ABC",DESKTOP_PACKAGE,DESKTOP_SIZE,flags,audio=True,screen_off=True,keep_awake=True,codec="aac")
+        self.assertIn("--turn-screen-off",cmd)
+        self.assertIn("--stay-awake",cmd)
+        self.assertIn("--audio-codec=aac",cmd)
+        self.assertIn("--new-display=1920x1080/160",cmd)
+        self.assertNotIn("--no-audio",cmd)
+    def test_secondary_session(self):
+        cmd=mirror_command("scrcpy","ABC","--no-power-on",audio=False,power_on=False)
+        self.assertIn("--no-power-on",cmd)
+        self.assertIn("--no-audio",cmd)
+        self.assertNotIn("--stay-awake",cmd)
+    def test_audio_dup_and_missing_flag(self):
+        self.assertIn("--audio-dup",session_options("--audio-dup",audio=True,duplicate=True))
+        with self.assertRaises(ValueError):
+            session_options("",audio=True,duplicate=True)
+        with self.assertRaises(ValueError):
+            session_options("",screen_off=True)
 
 if __name__ == "__main__":
     unittest.main()
