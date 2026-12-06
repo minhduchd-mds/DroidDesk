@@ -1,0 +1,11 @@
+--- a/app/src/main/java/com/droiddesk/workspace/DisplayEngine.kt
++++ b/app/src/main/java/com/droiddesk/workspace/DisplayEngine.kt
+@@ -43,7 +43,7 @@
+         appendLine("Connection evidence: $connection")
+         appendLine("Màn hình phụ Android: ${visibleScreens.size}")
+         val input = context.getSystemService(android.hardware.input.InputManager::class.java)
+-        val devices = input?.let { mgr -> mgr.inputDeviceIds.mapNotNull { mgr.getInputDevice(it) } }.orEmpty().filter { !it.isVirtual }
++        val devices = input?.let { mgr -> mgr.inputDeviceIds.toList().mapNotNull { id -> mgr.getInputDevice(id) } }.orEmpty().filter { !it.isVirtual }
+         appendLine("Thiết bị nhập vật lý Android: ${devices.size}; mouse=${devices.count{it.supportsSource(android.view.InputDevice.SOURCE_MOUSE)}}; keyboard=${devices.count{it.keyboardType==android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC}}")
+         screens().forEach{appendLine("ID ${it.id}: ${it.name} ${it.width}x${it.height} ${it.hz} Hz; presentation=${it.presentation}; private=${it.privateDisplay}; state=${it.state}")}
+         appendLine("USB devices:"); usbDevices().forEach{appendLine(it)}
