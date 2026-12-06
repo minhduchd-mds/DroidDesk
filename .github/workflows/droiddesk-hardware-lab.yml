@@ -6,7 +6,7 @@ on:
     paths:
       - DroidDesk-v0.6.0-Hardware-Lab-source.zip
       - .github/workflows/droiddesk-hardware-lab.yml
-      - patches/**
+      - patches/v0.6.0-input-device-ids.patch
 permissions:
   contents: read
 concurrency:
@@ -75,4 +75,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd dist && sha256sum -c SHA256SUMS.txt)
+          if gh release view v0.6.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo 'Existing v0.6.0 release preserved'; exit 0; fi
           gh release create v0.6.0 dist/DroidDesk.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title 'DroidDesk v0.6.0 Hardware & Window Lab' --notes 'Debug-signed Android 10+ test APK. HDMI and freeform compatibility require physical device validation. CI debug key may change between builds.'
