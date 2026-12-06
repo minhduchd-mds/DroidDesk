@@ -39,7 +39,7 @@ def app_command(scrcpy, serial, package, resolution, flags, audio=False):
 def find_tools():
     home = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
     suffix = ".exe" if os.name == "nt" else ""
-    candidates = [home / "tools", home, Path.cwd()]
+    candidates = [home / "tools", home]
     def locate(name):
         for directory in candidates:
             p = directory / (name + suffix)
@@ -83,7 +83,7 @@ class Connect(tk.Tk):
         row = ttk.Frame(body); row.pack(fill="x")
         self.devices = ttk.Combobox(row, textvariable=self.serial, state="readonly", width=29)
         self.devices.pack(side="left", fill="x", expand=True)
-        self.devices.bind("<<ComboboxSelected>>", lambda e: self.refresh_apps())
+        self.devices.bind("<<ComboboxSelected>>", lambda e: self.device_changed())
         ttk.Button(row, text="Refresh devices", command=self.refresh).pack(side="left", padx=6)
         ttk.Button(row, text="Load apps", command=self.refresh_apps).pack(side="left")
         ttk.Label(body, text="Search package name").pack(anchor="w", pady=(16,4))
@@ -146,6 +146,11 @@ class Connect(tk.Tk):
                 self.refresh_apps()
         self.submit(lambda: devices_from_output(run([self.adb,"devices"])), done)
 
+    def device_changed(self):
+        self.packages = []
+        self.filter_apps()
+        self.refresh_apps()
+
     def refresh_apps(self):
         serial = self.serial.get()
         if not serial or not self.adb:
@@ -170,7 +175,7 @@ class Connect(tk.Tk):
             self.status.set("This session is already open; use its existing window.")
             return
         try:
-            self.processes[key] = subprocess.Popen(cmd, shell=False)
+            self.processes[key] = subprocess.Popen(cmd, shell=False, env={**os.environ, "ADB": self.adb})
             self.status.set("Window requested: "+key[1]+". Actual launch depends on Android support.")
         except OSError as exc:
             self.status.set(str(exc))
@@ -178,7 +183,7 @@ class Connect(tk.Tk):
     def open_app(self):
         selection = self.apps.curselection()
         serial = self.serial.get()
-        if not selection or not serial or not self.scrcpy:
+        if self.busy or not selection or not serial or not self.scrcpy:
             self.status.set("Select a device and app.")
             return
         package = self.apps.get(selection[0])
