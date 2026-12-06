@@ -6,6 +6,7 @@ on:
     paths:
       - DroidDesk-v0.6.0-Hardware-Lab-source.zip
       - .github/workflows/droiddesk-hardware-lab.yml
+      - patches/**
 permissions:
   contents: read
 concurrency:
@@ -22,6 +23,11 @@ jobs:
           echo '02f3694c870a6bb6a2f1a065e9c5716e41cc86ffa0ec0a2f3983e6a2fb29ebc1  DroidDesk-v0.6.0-Hardware-Lab-source.zip' | sha256sum -c -
           unzip -q DroidDesk-v0.6.0-Hardware-Lab-source.zip -d source
           test -f source/DroidDesk/app/build.gradle.kts
+      - name: Apply tracked source compatibility fix
+        working-directory: source/DroidDesk
+        run: |
+          git apply --check "$GITHUB_WORKSPACE/patches/v0.6.0-input-device-ids.patch"
+          git apply "$GITHUB_WORKSPACE/patches/v0.6.0-input-device-ids.patch"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
