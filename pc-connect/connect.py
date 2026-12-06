@@ -8,6 +8,8 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog
 import ipaddress
 import tempfile
+import secrets
+import shlex
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
@@ -91,6 +93,33 @@ def mirror_command(scrcpy, serial, flags, **options):
     if not serial: raise ValueError("Select an authorized device.")
     return [scrcpy,"--serial="+serial,"--window-title=DroidDesk | Phone"] + session_options(flags,**options)
 
+def bridge_command(adb, serial, token, initialize=False):
+    if not re.fullmatch(r"[a-f0-9]{32}", token):
+        raise ValueError("Invalid bridge token")
+    marker="files/pc-window-session"
+    queue="files/pc-window-requests"
+    script = (f"mkdir -p files && : > {queue} && printf %s {token} > {marker}" if initialize else
+              f'test "$(cat {marker})" = {token} && touch {marker} && cat {queue}')
+    return [adb,"-s",serial,"shell","run-as "+DESKTOP_PACKAGE+" sh -c "+shlex.quote(script)]
+
+def bridge_requests(text, token):
+    for line in text.splitlines():
+        fields=line.split("|")
+        if len(fields)==3 and fields[0]==token and re.fullmatch(r"[a-f0-9-]{36}",fields[1]) and PACKAGE.fullmatch(fields[2]) and fields[2]!=DESKTOP_PACKAGE:
+            yield fields[1], fields[2]
+
+def child_command(scrcpy, serial, package, flags, screen_width, screen_height, index):
+    cmd=app_command(scrcpy,serial,package,"720x1280/240",flags,audio=False,power_on="--no-power-on" not in flags)
+    # Closing this host window removes its own virtual display; do not move content to main phone screen.
+    cmd=[x for x in cmd if x!="--no-vd-destroy-content"]
+    width=max(200,min(400,screen_width//3))
+    height=max(300,min(700,screen_height-120))
+    x=max(0,screen_width-width-55-(index%4)*45)
+    y=45+(index%4)*35
+    for flag,value in (("--window-width",width),("--window-height",height),("--window-x",x),("--window-y",y),("--max-fps",30)):
+        if flag in flags: cmd.append(f"{flag}={value}")
+    return cmd
+
 def find_tools():
     home = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
     suffix = ".exe" if os.name == "nt" else ""
@@ -114,7 +143,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.3 · Workspace & Media")
+        self.title("DroidDesk Connect 0.4 · Multi Window")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -136,6 +165,8 @@ class Connect(tk.Tk):
         self.keep_awake = tk.BooleanVar(value=True)
         self.audio_owners = set()
         self.power_owners = set()
+        self.bridges = {}
+        self.bridge_cursor = 0
         self.status = tk.StringVar(value="Connect an authorized Android device.")
         style = ttk.Style(self)
         style.theme_use("clam")
@@ -186,6 +217,7 @@ class Connect(tk.Tk):
         self.after(150, self.drain)
         self.refresh()
         self.after(3000, self.auto_refresh)
+        self.after(900, self.poll_bridge)
 
     def submit(self, work, done, quiet=False):
         if self.busy:
@@ -214,12 +246,39 @@ class Connect(tk.Tk):
                 del self.processes[key]
                 self.audio_owners.discard(key)
                 self.power_owners.discard(key)
+                if key[1]==DESKTOP_PACKAGE: self.bridges.pop(key[0],None)
                 log.seek(0)
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
                 self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
         self.after(150, self.drain)
+
+    def poll_bridge(self):
+        if not self.busy and self.bridges:
+            serials=list(self.bridges)
+            serial=serials[self.bridge_cursor % len(serials)]
+            self.bridge_cursor+=1
+            token,flags,seen=self.bridges[serial]
+            def work():
+                return run(bridge_command(self.adb,serial,token),timeout=5)
+            def done(output):
+                if serial not in self.bridges or self.bridges[serial][0]!=token:
+                    return
+                if (serial,DESKTOP_PACKAGE) not in self.processes:
+                    self.bridges.pop(serial,None); return
+                for request,package in bridge_requests(output,token):
+                    if request in seen: continue
+                    seen.add(request)
+                    key=(serial,package)
+                    if key in self.processes:
+                        self.status.set("Cửa sổ đã mở: "+package); continue
+                    if len([k for k in self.processes if k[0]==serial])>=4:
+                        self.status.set("Tối đa 3 cửa sổ ứng dụng cùng Workspace. Đóng một cửa sổ trước."); continue
+                    cmd=child_command(self.scrcpy,serial,package,flags,self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes))
+                    self.start_window(key,cmd)
+            self.submit(work,done,quiet=True)
+        self.after(900,self.poll_bridge)
 
     def auto_refresh(self):
         if not self.busy:
@@ -363,6 +422,7 @@ class Connect(tk.Tk):
         screen_off = not test and self.screen_off.get() and first
         keep_awake = not test and self.keep_awake.get() and first
         codec = self.codec.get()
+        bridge_token = secrets.token_hex(16) if package==DESKTOP_PACKAGE else None
         def make():
             flags=run([self.scrcpy,"--help"])
             sdk=run([self.adb,"-s",serial,"shell","getprop","ro.build.version.sdk"]).strip()
@@ -373,13 +433,21 @@ class Connect(tk.Tk):
                 raise ValueError("Phát cả hai cần Android 13+. Chọn Máy tính.")
             if package==DESKTOP_PACKAGE:
                 if not run([self.adb,"-s",serial,"shell","pm","path",DESKTOP_PACKAGE]).strip().startswith("package:"):
-                    raise ValueError("Cài DroidDesk Android v0.8+ trước khi mở Desktop.")
+                    raise ValueError("Cài DroidDesk Android v0.9+ trước khi mở Desktop.")
+                info=run([self.adb,"-s",serial,"shell","dumpsys","package",DESKTOP_PACKAGE])
+                match=re.search(r"\bversionCode=(\d+)",info)
+                if not match or int(match[1])<9: raise ValueError("Cần DroidDesk Android v0.9+ để mở cửa sổ riêng.")
+                run(bridge_command(self.adb,serial,bridge_token,True))
             opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
-            return app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
-        def done(cmd):
+            cmd=app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
+            return cmd,flags
+        def done(result):
+            cmd,flags=result
             if self.serial.get()!=serial or self.states.get(serial)!="device":
                 self.status.set("Thiết bị đã thay đổi; yêu cầu mở bị hủy."); return
             self.start_window(key,cmd,audio,keep_awake)
+            if bridge_token and key in self.processes:
+                self.bridges[serial]=(bridge_token,flags,set())
         self.submit(make,done)
 
     def open_app(self):
