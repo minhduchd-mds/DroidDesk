@@ -1,5 +1,5 @@
 import unittest
-from connect import devices_from_output, packages_from_output, app_command
+from connect import devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary
 
 class ConnectTests(unittest.TestCase):
     def test_devices(self):
@@ -19,6 +19,22 @@ class ConnectTests(unittest.TestCase):
     def test_old_version(self):
         with self.assertRaises(ValueError):
             app_command("scrcpy","ABC","com.android.settings","1280x800/160","--help")
+
+    def test_unauthorized_and_offline(self):
+        states = device_states("List of devices attached\nUSB1 unauthorized\nUSB2 offline\nUSB3 device product:phone\n")
+        self.assertEqual(states, {"USB1":"unauthorized","USB2":"offline","USB3":"device"})
+        self.assertEqual(connection_summary(states),"1 ready · 1 awaiting approval · 1 offline")
+    def test_endpoint(self):
+        self.assertEqual(endpoint("192.168.1.20:37111"),"192.168.1.20:37111")
+        self.assertEqual(endpoint("[fe80::1]:1234"),"[fe80::1]:1234")
+        for value in ["127.0.0.1:1234","192.168.1.20:0","192.168.1.20:65536","example.com:123","--help","192.168.1.20:12;cmd"]:
+            with self.assertRaises(ValueError):
+                endpoint(value)
+    def test_pair_code_is_not_command_argument(self):
+        cmd=pair_command("adb","192.168.1.20:1234","123456")
+        self.assertEqual(cmd,["adb","pair","192.168.1.20:1234"])
+        with self.assertRaises(ValueError):
+            pair_command("adb","192.168.1.20:1234","123")
 
 if __name__ == "__main__":
     unittest.main()
