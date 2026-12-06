@@ -1,5 +1,5 @@
 import unittest
-from connect import devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary, session_options, mirror_command, DESKTOP_SIZE, DESKTOP_PACKAGE
+from connect import bridge_command, bridge_requests, child_command, devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary, session_options, mirror_command, DESKTOP_SIZE, DESKTOP_PACKAGE
 
 class ConnectTests(unittest.TestCase):
     def test_devices(self):
@@ -55,6 +55,23 @@ class ConnectTests(unittest.TestCase):
             session_options("",audio=True,duplicate=True)
         with self.assertRaises(ValueError):
             session_options("",screen_off=True)
+
+    def test_bridge_token_and_stale_requests(self):
+        token="a"*32
+        request="12345678-1234-1234-1234-123456789abc"
+        text=f"{token}|{request}|com.android.settings\n"+"b"*32+f"|{request}|com.android.chrome\n"+f"{token}|{request}|bad;cmd\n"
+        self.assertEqual(list(bridge_requests(text,token)),[(request,"com.android.settings")])
+        self.assertIn("run-as com.droiddesk.workspace",bridge_command("adb","ABC",token,True)[-1])
+        with self.assertRaises(ValueError):
+            bridge_command("adb","ABC","bad;cmd",True)
+    def test_child_window_has_controls_and_no_audio_conflict(self):
+        flags="--new-display --start-app --no-power-on --no-vd-destroy-content --window-width --window-height --window-x --window-y --max-fps"
+        cmd=child_command("scrcpy","ABC","com.android.settings",flags,1920,1080,1)
+        self.assertIn("--new-display=720x1280/240",cmd)
+        self.assertIn("--window-width=400",cmd)
+        self.assertIn("--no-audio",cmd)
+        self.assertNotIn("--no-vd-destroy-content",cmd)
+        self.assertNotIn("--window-borderless",cmd)
 
 if __name__ == "__main__":
     unittest.main()
