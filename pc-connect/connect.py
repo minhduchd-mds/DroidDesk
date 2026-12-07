@@ -32,6 +32,7 @@ from adaptive_scheduler import snapshot,admission,describe
 from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
 from ultra_report import session_report
 from launch_compat import compatible_window_args,launch_error
+from launch_queue import LaunchQueue
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -242,6 +243,10 @@ class Connect(tk.Tk):
         self.flags_cache = {}
         self.last_start = {}
         self.pending_children = []
+        self.user_launches=LaunchQueue()
+        self.launch_errors={}
+        self.started_at={}
+        self.error_text=tk.StringVar(value="")
         self.native_shell=None
         self.launch_layout=tk.StringVar(value="Tự động")
         self.catalog={}
@@ -348,6 +353,7 @@ class Connect(tk.Tk):
                 self.terminate_deadlines.pop(key,None)
             if process.poll() is not None:
                 self.terminate_deadlines.pop(key,None)
+                elapsed=time.monotonic()-self.started_at.pop(key,time.monotonic())
                 self.ultra_sessions.discard(key)
                 was_lab=key in self.lab_sessions
                 self.lab_sessions.discard(key)
@@ -368,7 +374,16 @@ class Connect(tk.Tk):
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
                 measured=fps_summary("\n".join(details))
                 if measured:suffix+=f" · FPS log: {measured['mean']} mean / {measured['count']} samples (tail)"
-                self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
+                if process.returncode and elapsed<15 and connected:
+                    failure=launch_error(details,process.returncode)
+                    self.launch_errors[key]=failure
+                    self.error_text.set(key[1]+" · "+failure)
+                    self.status.set(failure)
+                else:self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
+        if not self.busy and not self.exiting and self.user_launches.items:
+            serial=self.serial.get()
+            request=self.user_launches.take(serial,self.states.get(serial)=="device")
+            if request:self.launch_session(*request)
         if not self.busy and not self.exiting and self.inspect_queue:
             key,ask=self.inspect_queue.popitem()
             if key not in self.processes and self.states.get(key[0])=="device": self.inspect_lifecycle(key,ask=ask)
@@ -418,7 +433,7 @@ class Connect(tk.Tk):
             if self.states.get(serial)!="device":return
             self.lifecycle.observed(key,data)
             suffix=" · RAM PSS cao" if data["warning"] else ""
-            self.status.set(pkg+(" · còn tiến trình" if data["pids"] else " · không thấy tiến trình khớp")+suffix)
+            if key not in self.launch_errors:self.status.set(pkg+(" · còn tiến trình" if data["pids"] else " · không thấy tiến trình khớp")+suffix)
             if ask and data["pids"] and key not in self.processes and self.lifecycle.can_stop(key):
                 self.confirm_stop(key)
         if not self.submit(work,done,quiet=True):
@@ -840,6 +855,7 @@ class Connect(tk.Tk):
         self.launch_session("com.android.settings", PROFILES[self.profile.get()], test=True)
 
     def device_changed(self):
+        self.user_launches.clear();self.error_text.set("")
         self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
         self.packages = []
         self.catalog={}
@@ -894,6 +910,9 @@ class Connect(tk.Tk):
                 log.close()
                 raise
             self.processes[key] = (process, log)
+            self.started_at[key]=time.monotonic()
+            self.launch_errors.pop(key,None)
+            self.error_text.set("")
             self.lifecycle.started(key)
             self.inspect_queue.pop(key,None)
             self.last_start[key[0]]=time.monotonic()
@@ -907,8 +926,12 @@ class Connect(tk.Tk):
 
     def launch_session(self, package=None, resolution=None, test=False):
         serial = self.serial.get()
-        if self.exiting or self.busy or not serial or self.states.get(serial)!="device" or not self.scrcpy:
+        if self.exiting or not serial or self.states.get(serial)!="device" or not self.scrcpy:
             self.status.set("Chọn điện thoại đã cấp quyền; nếu đang quét hãy thử lại."); return
+        if self.busy:
+            if self.user_launches.put(serial,package,resolution,test):self.status.set("Đã xếp yêu cầu mở; đợi tác vụ ADB hiện tại.")
+            else:self.status.set("Hàng đợi mở app đã đầy.")
+            return
         key=(serial,package or "phone")
         if key in self.processes:
             self.window_action(key,"focus");return
@@ -1036,7 +1059,7 @@ class Connect(tk.Tk):
             self.status.set("Đang có tác vụ ADB. Thử thoát lại khi hoàn tất.");return
         if self.processes and not messagebox.askyesno("Thoát DroidDesk","Đóng tất cả phiên truyền do Connect mở? Lưu dữ liệu trước. Không tự Force Stop ứng dụng.",parent=self):return
         self.exiting=True
-        self.pending_children.clear();self.inspect_queue.clear();self.bridges.clear()
+        self.pending_children.clear();self.user_launches.clear();self.inspect_queue.clear();self.bridges.clear()
         for key in list(self.processes):self.terminate_owned(key,"exit")
         self.finish_close()
 
