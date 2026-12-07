@@ -9,11 +9,11 @@ import tempfile
 import urllib.request
 import zipfile
 
-VERSION = "v3.3.4"
+VERSION = "v5.0.1"
 ASSETS = {
-    "Windows-x64": ("scrcpy-win64-v3.3.4.zip", "d8a155b7c180b7ca4cdadd40712b8750b63f3aab48cb5b8a2a39ac2d0d4c5d38"),
-    "macOS-arm64": ("scrcpy-macos-aarch64-v3.3.4.tar.gz", "8fef43520405dd523c74e1530ac68febcc5a405ea89712c874936675da8513dd"),
-    "macOS-x64": ("scrcpy-macos-x86_64-v3.3.4.tar.gz", "cf9b3453a33279b6009dfb256b1a84c374bd4c30a71edd74bacab28d72a5d929"),
+    "Windows-x64": ("scrcpy-win64-v5.0.1.zip", "b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5"),
+    "macOS-arm64": ("scrcpy-macos-aarch64-v5.0.1.tar.gz", "33611e51977a8289e2e124b220f727895181ef2eb9060e0987a4dc2db9cf0d6b"),
+    "macOS-x64": ("scrcpy-macos-x86_64-v5.0.1.tar.gz", "31a5467a9e907f162b093267cbbab1276b15c6e709c2ea8159566a8d165beb50"),
 }
 BASE = "https://github.com/Genymobile/scrcpy/releases/download/" + VERSION + "/"
 
@@ -56,7 +56,7 @@ def main(target):
         subprocess.run([str(adb), "version"], cwd=tools, check=True, timeout=20)
         subprocess.run([str(scrcpy), "--version"], cwd=tools, check=True, timeout=20)
         help_text = subprocess.check_output([str(scrcpy), "--help"], cwd=tools, text=True, timeout=20)
-        assert "--new-display" in help_text and "--start-app" in help_text
+        assert all(flag in help_text for flag in ("--new-display","--start-app","--hwdec","--no-video","--no-control","--audio-buffer","--print-fps"))
         exe = root / "dist" / ("DroidDeskConnect" + ext)
         shutil.copy2(exe, bundle / exe.name)
         for file in ("README.md", "connect.py", "test_connect.py", "package_all.py", "workspace_core.py", "native_workspace.py", "test_workspace.py", "app_catalog.py", "test_catalog.py", "lifecycle_policy.py", "process_inspector.py", "lifecycle_state.py", "lifecycle_ui.py", "test_lifecycle.py", "stream_quality.py", "stream_metrics.py", "quality_ui.py", "test_quality.py"):
