@@ -3,12 +3,14 @@ import tkinter as tk
 from tkinter import ttk
 from connect_theme import BG,PANEL,SURFACE,BORDER,FG,MUTED,BLUE,GREEN,RED,FONT,configure_theme,panel,gradient_header
 from dashboard_model import connection_counts,session_rows,catalog_summary
+from control_policy import action_state,selected_state,session_alive,status_text
 
 class Dashboard:
     def __init__(self,host,profiles,audio_modes,performance):
         self.host=host
         self.row_keys={};self.signature=None
-        self.device_controls=[]
+        self.device_controls=[];self.tool_controls=[]
+        self.tick_id=None
         configure_theme(host)
         body=ttk.Frame(host,padding=(18,14));body.pack(fill="both",expand=True)
         self.hero=tk.Canvas(body,height=84,bg=PANEL,highlightthickness=0)
@@ -20,13 +22,23 @@ class Dashboard:
         host.devices=ttk.Combobox(row,textvariable=host.serial,state="readonly",width=24)
         host.devices.pack(side="left",fill="x",expand=True)
         host.devices.bind("<<ComboboxSelected>>",lambda e:host.device_changed())
-        ttk.Button(row,text="Làm mới thiết bị",command=host.refresh).pack(side="left",padx=8)
+        self.tool_button(row,"Làm mới thiết bị",host.refresh).pack(side="left",padx=8)
         self.device_button(row,"Đồng bộ ứng dụng",host.refresh_apps).pack(side="left")
         state=ttk.Frame(device);state.pack(fill="x",pady=(7,0))
         self.connection_text=tk.StringVar(value="Đang kiểm tra thiết bị…")
         self.connection_label=ttk.Label(state,textvariable=self.connection_text,foreground=GREEN,font=(FONT,10));self.connection_label.pack(side="left")
         self.catalog_text=tk.StringVar(value="Chưa đồng bộ")
         ttk.Label(state,textvariable=self.catalog_text,style="Muted.TLabel").pack(side="right")
+        # Primary workflow remains visible even on a short screen.
+        workspace,card=panel(body,"Android Desktop")
+        workspace.pack(fill="x",pady=(0,10))
+        primary_row=ttk.Frame(card,style="Panel.TFrame");primary_row.pack(fill="x")
+        self.primary=ttk.Button(primary_row,text="Mở Desktop Android  ›",command=host.recover_desktop,style="Primary.TButton")
+        self.primary.pack(side="left",fill="x",expand=True)
+        self.device_button(primary_row,"Finder",host.open_native_files).pack(side="left",padx=(8,0))
+        self.device_button(primary_row,"Chiếu điện thoại",host.mirror).pack(side="left",padx=(8,0))
+        self.workspace_text=tk.StringVar(value="Mở ứng dụng từ Dock trên Android Desktop.")
+        ttk.Label(card,textvariable=self.workspace_text,style="PanelMuted.TLabel",wraplength=800).pack(anchor="w",pady=(6,0))
         # Scroll only the content panels. The status footer stays visible.
         viewport=ttk.Frame(body);viewport.pack(fill="both",expand=True)
         self.canvas=tk.Canvas(viewport,bg=BG,highlightthickness=0)
@@ -42,21 +54,15 @@ class Dashboard:
             widget.bind("<MouseWheel>",self.wheel)
             widget.bind("<Button-4>",lambda e:self.canvas.yview_scroll(-2,"units"))
             widget.bind("<Button-5>",lambda e:self.canvas.yview_scroll(2,"units"))
-        top=ttk.Frame(content);top.pack(fill="x")
+        tabs=ttk.Notebook(content);tabs.pack(fill="x",pady=(0,8))
+        overview=ttk.Frame(tabs,padding=(0,8));advanced=ttk.Frame(tabs,padding=(0,8))
+        tabs.add(overview,text="Tổng quan")
+        tabs.add(advanced,text="Công cụ & Chẩn đoán")
+        self.tabs=tabs
+        top=ttk.Frame(overview);top.pack(fill="x")
         top.columnconfigure(0,weight=3,uniform="main");top.columnconfigure(1,weight=2,uniform="main")
         left=ttk.Frame(top);left.grid(row=0,column=0,sticky="nsew",padx=(0,6))
         right=ttk.Frame(top);right.grid(row=0,column=1,sticky="nsew",padx=(6,0))
-        outer,card=panel(left,"Kết nối & Công cụ ADB")
-        outer.pack(fill="x",pady=(0,10))
-        tools=ttk.Frame(card,style="Panel.TFrame");tools.pack(fill="x")
-        for i in range(2):tools.columnconfigure(i,weight=1,uniform="tool")
-        for i,(label,fn,need) in enumerate((
-            ("Ghép cặp Wi-Fi",host.pair_wifi,False),("Kết nối Wi-Fi",host.connect_wifi,False),
-            ("Kiểm tra kết nối",host.test_connection,True),("Kiểm tra cửa sổ",host.test_window,True),
-            ("Chẩn đoán USB / ADB",host.diagnose_usb,False),("Khởi động lại ADB",host.restart_adb,False),
-            ("Kiểm tra encoder",host.encoder_report,True),("Performance Lab",host.show_quality,False))):
-            btn=self.device_button(tools,label,fn) if need else ttk.Button(tools,text=label,command=fn)
-            btn.grid(row=i//2,column=i%2,sticky="ew",padx=3,pady=3)
         outer,card=panel(left,"Hiển thị & Âm thanh")
         outer.pack(fill="x",pady=(0,10))
         fields=ttk.Frame(card,style="Panel.TFrame");fields.pack(fill="x")
@@ -70,17 +76,6 @@ class Dashboard:
         ttk.Checkbutton(card,text="Tắt màn hình điện thoại khi mở",variable=host.screen_off,style="Panel.TCheckbutton").pack(anchor="w")
         ttk.Checkbutton(card,text="Giữ thức khi cắm sạc",variable=host.keep_awake,style="Panel.TCheckbutton").pack(anchor="w")
         ttk.Label(card,text="Độ phân giải Desktop do cấu hình hiệu năng quyết định.",style="PanelMuted.TLabel",wraplength=470).pack(anchor="w",pady=(5,0))
-        outer,card=panel(right,"Không gian làm việc")
-        outer.pack(fill="x",pady=(0,10))
-        self.primary=self.device_button(card,"Mở Desktop Android  ›",host.recover_desktop,style="Primary.TButton")
-        self.primary.pack(fill="x")
-        ttk.Label(card,text="Dock và ứng dụng trên một Desktop duy nhất.",style="PanelMuted.TLabel",wraplength=360).pack(anchor="w",pady=(7,9))
-        quick=ttk.Frame(card,style="Panel.TFrame");quick.pack(fill="x")
-        for col in range(2):quick.columnconfigure(col,weight=1,uniform="quick")
-        for i,(label,fn,need) in enumerate((("Finder",host.open_native_files,True),("Phiên đang chạy",host.show_sessions,False),
-            ("Task Manager",host.show_lifecycle,False),("Chiếu điện thoại",host.mirror,True))):
-            btn=self.device_button(quick,label,fn) if need else ttk.Button(quick,text=label,command=fn)
-            btn.grid(row=i//2,column=i%2,sticky="ew",padx=3,pady=3)
         outer,card=panel(right,"Hiệu năng")
         outer.pack(fill="x",pady=(0,10))
         row=ttk.Frame(card,style="Panel.TFrame");row.pack(fill="x",pady=(0,6))
@@ -89,8 +84,19 @@ class Dashboard:
         ttk.Label(card,textvariable=host.sensor_label,style="PanelMuted.TLabel",wraplength=350).pack(anchor="w",pady=(3,7))
         self.device_button(card,"Đo tài nguyên",host.measure_resources).pack(fill="x",pady=(0,5))
         self.device_button(card,"Đọc nhiệt / RAM",host.sample_resources).pack(fill="x")
+        outer,card=panel(advanced,"Kết nối & Công cụ ADB")
+        outer.pack(fill="x",pady=(0,10))
+        tools=ttk.Frame(card,style="Panel.TFrame");tools.pack(fill="x")
+        for i in range(2):tools.columnconfigure(i,weight=1,uniform="tool")
+        for i,(label,fn,need) in enumerate((
+            ("Ghép cặp Wi-Fi",host.pair_wifi,False),("Kết nối Wi-Fi",host.connect_wifi,False),
+            ("Kiểm tra kết nối",host.test_connection,True),("Kiểm tra cửa sổ",host.test_window,True),
+            ("Chẩn đoán USB / ADB",host.diagnose_usb,False),("Khởi động lại ADB",host.restart_adb,False),
+            ("Kiểm tra encoder",host.encoder_report,True),("Performance Lab",host.show_quality,False))):
+            btn=self.device_button(tools,label,fn) if need else self.tool_button(tools,label,fn)
+            btn.grid(row=i//2,column=i%2,sticky="ew",padx=3,pady=3)
         # Use real live sessions, not a PC app launcher or fabricated application list.
-        outer,card=panel(content,"Phiên hoạt động")
+        outer,card=panel(overview,"Phiên hoạt động")
         outer.pack(fill="x",pady=(0,8))
         table=ttk.Frame(card,style="Panel.TFrame");table.pack(fill="x")
         self.tree=ttk.Treeview(table,columns=("app","quality","size","fps","state"),show="headings",height=4,selectmode="browse")
@@ -107,6 +113,8 @@ class Dashboard:
         actions=ttk.Frame(card,style="Panel.TFrame");actions.pack(fill="x",pady=(8,0))
         self.focus=ttk.Button(actions,text="Đưa lên trước",command=lambda:self.selected_action("focus"));self.focus.pack(side="left")
         self.end=ttk.Button(actions,text="Đóng phiên",command=lambda:self.selected_action("close"));self.end.pack(side="left",padx=6)
+        ttk.Button(actions,text="Task Manager",command=host.show_lifecycle).pack(side="right")
+        ttk.Button(actions,text="Phiên chi tiết",command=host.show_sessions).pack(side="right",padx=6)
         ttk.Button(actions,text="Xuất báo cáo",command=host.export_ultra_report).pack(side="right")
         footer=ttk.Frame(body);footer.pack(fill="x",pady=(8,0))
         audio=ttk.Frame(footer);audio.pack(fill="x")
@@ -117,6 +125,8 @@ class Dashboard:
         self.tick()
     def device_button(self,parent,text,command,**kw):
         b=ttk.Button(parent,text=text,command=command,**kw);self.device_controls.append(b);return b
+    def tool_button(self,parent,text,command):
+        b=ttk.Button(parent,text=text,command=command);self.tool_controls.append(b);return b
     def wheel(self,event):
         delta=event.delta
         if delta:self.canvas.yview_scroll(-1 if delta>0 else 1,"units")
@@ -154,4 +164,5 @@ class Dashboard:
                 if key==selected:self.tree.selection_set(item)
             self.empty.set("Trạng thái tiến trình cục bộ; FPS là giới hạn cấu hình, không phải số đo." if rows else "Chưa có phiên · chọn Mở Desktop Android.")
             self.update_selection()
-        h.after(700,self.tick)
+        if self.tick_id is not None:h.after_cancel(self.tick_id)
+        self.tick_id=h.after(500,self.tick)
