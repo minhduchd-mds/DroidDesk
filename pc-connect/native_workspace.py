@@ -1,13 +1,15 @@
 """PC-native workspace and bounded, read-only shared file browser."""
 import tkinter as tk
 from tkinter import ttk
+from app_catalog import app_title,app_order
 from workspace_core import FOLDERS,listing_command,file_entries
 BG="#111c2c"; PANEL="#24354b"; FG="#e8eef7"; MUTED="#a8b9cf"
 class NativeWorkspace:
     def __init__(self,host):
         self.host=host;self.parts=[];self.entries={};self.request=0;self.panel=None
+        self.page=0;self.images={};self.catalog_ref=None;self.items=[];self.recent=[]
         self.win=tk.Toplevel(host);self.win.title("DroidDesk · Native Desktop")
-        self.win.geometry("1020x680+30+45");self.win.minsize(700,480);self.win.configure(bg=BG)
+        self.win.geometry(f"{min(1180,self.win.winfo_screenwidth()-50)}x{min(810,self.win.winfo_screenheight()-85)}+25+35");self.win.minsize(740,530);self.win.configure(bg=BG)
         self.win.protocol("WM_DELETE_WINDOW",self.close)
         self.win.bind("<Escape>",lambda e:self.hide_panel())
         top=tk.Frame(self.win,bg=PANEL);top.pack(fill="x")
@@ -18,30 +20,85 @@ class NativeWorkspace:
         self.canvas=tk.Frame(self.win,bg=BG);self.canvas.pack(fill="both",expand=True,padx=22,pady=16)
         tk.Label(self.canvas,text="Workspace",bg=BG,fg=FG,font=("Arial",28,"bold")).pack(anchor="w")
         tk.Label(self.canvas,text="Android apps · Desktop render trên PC",bg=BG,fg=MUTED).pack(anchor="w",pady=(4,12))
-        self.query=tk.StringVar();ttk.Entry(self.canvas,textvariable=self.query).pack(fill="x")
-        self.list=tk.Listbox(self.canvas,bg=PANEL,fg=FG,selectbackground="#476d97",relief="flat",font=("Arial",13),activestyle="none")
-        self.list.pack(fill="both",expand=True,pady=9)
-        self.list.bind("<Double-Button-1>",lambda e:self.launch())
-        self.list.bind("<Return>",lambda e:self.launch())
-        self.items=[]
-        self.query.trace_add("write",lambda *_:self.populate())
+        search=tk.Frame(self.canvas,bg=BG);search.pack(fill="x",pady=(0,12))
+        self.query=tk.StringVar();ttk.Entry(search,textvariable=self.query).pack(side="left",fill="x",expand=True)
+        ttk.Button(search,text="Đồng bộ icon",command=host.refresh_apps).pack(side="right",padx=(10,0))
+        self.grid=tk.Frame(self.canvas,bg=BG);self.grid.pack(fill="both",expand=True)
+        self.grid.bind("<Configure>",self.relayout)
+        self.columns=5;self.rows=2
+        pager=tk.Frame(self.canvas,bg=BG);pager.pack(fill="x",pady=5)
+        self.page_label=tk.StringVar()
+        ttk.Button(pager,text="← Trước",command=lambda:self.change_page(-1)).pack(side="left")
+        tk.Label(pager,textvariable=self.page_label,bg=BG,fg=MUTED).pack(side="left",padx=12)
+        ttk.Button(pager,text="Sau →",command=lambda:self.change_page(1)).pack(side="left")
+        self.query.trace_add("write",lambda *_:self.reset_search())
         dock=tk.Frame(self.win,bg=PANEL);dock.pack(fill="x",side="bottom")
-        for title,fn in (("Ứng dụng",self.hide_panel),("Mở app",self.launch),("Tệp",self.open_files),("Cửa sổ",host.show_sessions),("Làm mới",host.refresh_apps)):
+        for title,fn in (("Ứng dụng",self.hide_panel),("Tệp",self.open_files),("Cửa sổ",host.show_sessions)):
             ttk.Button(dock,text=title,command=fn).pack(side="left",padx=7,pady=10)
+        self.dock_apps=tk.Frame(dock,bg=PANEL);self.dock_apps.pack(side="left",padx=8)
+        ttk.Button(dock,text="Làm mới",command=host.refresh_apps).pack(side="right",padx=7,pady=10)
         tk.Label(self.win,textvariable=host.status,bg=BG,fg=MUTED,wraplength=900).pack(fill="x",padx=15,pady=4)
         self.populate()
     def alive(self):return bool(self.win.winfo_exists())
     def show(self):self.win.deiconify();self.win.lift();self.populate()
     def close(self):
         self.request+=1;self.win.destroy();self.host.native_shell=None
+    def reset_search(self):
+        self.page=0;self.populate()
+    def relayout(self,event):
+        cols=max(3,min(7,event.width//145))
+        rows=max(1,min(4,event.height//133))
+        if (cols,rows)!=(self.columns,self.rows):
+            self.columns,self.rows=cols,rows;self.populate()
+    def change_page(self,delta):
+        self.page=max(0,self.page+delta);self.populate()
+    def photo(self,pkg,small=False):
+        key=(pkg,small)
+        if key in self.images:return self.images[key]
+        icon=self.host.catalog.get(pkg,{}).get("icon")
+        if not icon:return None
+        try:
+            img=tk.PhotoImage(master=self.win,data=icon,format="png")
+            if small:img=img.subsample(2,2)
+            self.images[key]=img;return img
+        except tk.TclError:return None
     def populate(self):
         if not self.alive():return
-        self.items=[p for p in self.host.packages if p!=self.host.desktop_package and self.query.get().casefold() in p.casefold()]
-        self.list.delete(0,"end")
-        for p in self.items:self.list.insert("end",p)
-    def launch(self):
-        sel=self.list.curselection()
-        if sel:self.host.launch_session(self.items[sel[0]],self.host.native_app_resolution())
+        if self.catalog_ref is not self.host.catalog:
+            self.images.clear();self.catalog_ref=self.host.catalog
+        self.items=app_order([p for p in self.host.packages if p!=self.host.desktop_package],self.host.catalog,self.query.get())
+        page_size=self.columns*self.rows
+        pages=max(1,(len(self.items)+page_size-1)//page_size)
+        self.page=min(self.page,pages-1)
+        for child in self.grid.winfo_children():child.destroy()
+        for k in range(7):self.grid.columnconfigure(k,weight=1 if k<self.columns else 0)
+        for k in range(4):self.grid.rowconfigure(k,weight=1 if k<self.rows else 0)
+        visible=self.items[self.page*page_size:(self.page+1)*page_size]
+        for idx,pkg in enumerate(visible):
+            label=app_title(self.host.catalog,pkg)
+            img=self.photo(pkg)
+            text=label if img else "◇\n"+label
+            btn=tk.Button(self.grid,text=text,image=img or "",compound="top",wraplength=130,font=("Arial",11,"bold"),
+                bg=PANEL,fg=FG,activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,
+                highlightthickness=0,padx=5,pady=7,command=lambda p=pkg:self.launch(p))
+            btn.grid(row=idx//self.columns,column=idx%self.columns,sticky="nsew",padx=5,pady=5)
+        icons=sum(bool(self.host.catalog.get(p,{}).get("icon")) for p in self.items)
+        self.page_label.set(f"{self.page+1}/{pages} · {len(self.items)} ứng dụng · {icons} icon Android")
+        self.render_dock()
+    def launch(self,pkg):
+        self.host.launch_session(pkg,self.host.native_app_resolution())
+        self.recent=[pkg]+[p for p in self.recent if p!=pkg]
+        self.recent=self.recent[:5]
+        self.render_dock()
+    def render_dock(self):
+        for child in self.dock_apps.winfo_children():child.destroy()
+        for pkg in self.recent:
+            if pkg not in self.host.packages:continue
+            img=self.photo(pkg,True)
+            label=app_title(self.host.catalog,pkg)
+            tk.Button(self.dock_apps,image=img or "",text=label if not img else "",bg=PANEL,fg=FG,
+                activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,
+                command=lambda p=pkg:self.launch(p)).pack(side="left",padx=5,pady=3)
     def hide_panel(self):
         self.request+=1
         if self.panel is not None:self.panel.destroy();self.panel=None
