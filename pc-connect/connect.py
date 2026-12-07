@@ -348,7 +348,9 @@ class Connect(tk.Tk):
             if process.poll() is not None:
                 self.terminate_deadlines.pop(key,None)
                 self.ultra_sessions.discard(key)
+                was_lab=key in self.lab_sessions
                 self.lab_sessions.discard(key)
+                if was_lab:self.lifecycle.allowed.discard(key)
                 connected=self.states.get(key[0])=="device" and not self.exiting
                 ask=self.lifecycle.ended(key,process.returncode,connected)
                 if connected and key in self.lifecycle.records: self.inspect_queue[key]=ask
