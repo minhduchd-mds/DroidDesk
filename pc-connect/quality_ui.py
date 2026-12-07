@@ -7,7 +7,7 @@ class QualityWindow:
         self.host=host
         self.win=tk.Toplevel(host);self.win.title("DroidDesk · Performance Lab");self.win.geometry("790x790")
         ttk.Label(self.win,text="Performance Lab · 60 FPS / 4K",font=("Arial",18,"bold")).pack(anchor="w",padx=15,pady=12)
-        ttk.Label(self.win,text="Chế độ thử nghiệm dành cho một app trên Native Desktop. Cần APK v0.12 và báo cáo encoder. Không bảo đảm FPS thực tế.",wraplength=680).pack(anchor="w",padx=15)
+        ttk.Label(self.win,text="Android Desktop dùng cấu hình Cân bằng / Tiết kiệm / Chất lượng cao. Ultra và Lab chỉ thử nghiệm riêng; không bảo đảm FPS thực tế.",wraplength=680).pack(anchor="w",padx=15)
         form=ttk.Frame(self.win);form.pack(fill="x",padx=15,pady=10)
         for label,var,values in (("Chất lượng",host.ultra_mode,("Tắt",*MODES)),("Codec",host.video_codec,("h264","h265")),("Hướng",host.ultra_orientation,("Ngang","Dọc")),("Video buffer (ms)",host.video_buffer,("0","50","100")),("GPU decode",host.decoder,("auto","native","disabled")),("Audio buffer (ms)",host.audio_buffer,("50","100","200"))):
             row=ttk.Frame(form);row.pack(fill="x",pady=3)
@@ -18,7 +18,7 @@ class QualityWindow:
         ttk.Label(self.win,textvariable=host.sensor_label,wraplength=740).pack(anchor="w",padx=15)
         extra=ttk.Frame(self.win);extra.pack(fill="x",padx=15,pady=6)
         ttk.Button(extra,text="Đọc nhiệt / RAM khả dụng",command=host.sample_resources).pack(side="left")
-        ttk.Button(extra,text="Bật / tắt Audio-only",command=host.toggle_audio_only).pack(side="left",padx=6)
+        ttk.Button(extra,text="Kết nối lại âm thanh",command=host.toggle_audio_only).pack(side="left",padx=6)
         row=ttk.Frame(self.win);row.pack(fill="x",padx=15)
         ttk.Button(row,text="Đọc năng lực encoder",command=host.probe_caps).pack(side="left")
         ttk.Button(row,text="Đọc FPS phiên đang chạy",command=host.show_fps).pack(side="left",padx=6)

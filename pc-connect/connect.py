@@ -192,8 +192,8 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.13.1 · Android Desktop")
-        self.geometry("1020x740")
+        self.title("DroidDesk Connect 0.14.0 · Android Desktop")
+        self.geometry("1020x540")
         self.minsize(840, 620)
         self.configure(bg="#172333")
         self.adb, self.scrcpy = find_tools()
@@ -369,7 +369,7 @@ class Connect(tk.Tk):
                 log.seek(max(0,log.seek(0,2)-16000))
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
-                if key[1]=="audio-only" and process.returncode and deadline is None:
+                if key[1]=="audio-only" and process.returncode and deadline is None and self.serial.get()==key[0]:
                     self.audio_status.set("Lỗi âm thanh: "+launch_error(details,process.returncode)+" · thử AAC / mở khóa máy")
                 if key[1]!="audio-only" and video_count(self.processes,key[0])==0 and (key[0],"audio-only") in self.processes:
                     self.terminate_owned((key[0],"audio-only"),"exit")
@@ -429,7 +429,7 @@ class Connect(tk.Tk):
             self.status.set("Chọn phiên đã đóng trên thiết bị đang kết nối.");return
         if key[1] not in self.packages:
             self.status.set("Đồng bộ danh sách ứng dụng trước khi mở lại.");return
-        self.launch_session(key[1],self.native_app_resolution())
+        self.launch_session(key[1],PROFILES[self.profile.get()])
 
     def request_close_stream(self,key,parent=None):
         if key not in self.processes:return
@@ -881,7 +881,7 @@ class Connect(tk.Tk):
 
     def device_changed(self):
         if self.finder_window is not None and self.finder_window.alive():self.finder_window.close()
-        self.user_launches.clear();self.error_text.set("")
+        self.user_launches.clear();self.error_text.set("");self.audio_status.set("Âm thanh PC: "+("đang có phiên" if audio_state(self.audio_owners,self.serial.get()) else "chưa kết nối"))
         self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
         self.packages = []
         self.catalog={}

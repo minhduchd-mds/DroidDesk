@@ -11,10 +11,15 @@ class SchedulerTests(unittest.TestCase):
         self.assertEqual(decoder_args("--help","auto","Darwin"),[])
         with self.assertRaises(ValueError):decoder_args("--help","native","Windows")
     def test_audio(self):
-        flags="--no-video --no-control --audio-codec --audio-buffer --audio-dup --no-power-on"
+        flags="--no-video --no-control --audio-codec --audio-buffer --audio-dup --no-power-on --audio-source --require-audio"
         cmd=audio_command("scrcpy","ABC",flags,"opus",100,True)
         self.assertIn("--no-video",cmd);self.assertIn("--no-control",cmd)
         self.assertIn("--audio-dup",cmd);self.assertIn("--audio-buffer=100",cmd)
+        self.assertIn("--audio-source=playback",cmd);self.assertIn("--require-audio",cmd)
+        output=audio_command("scrcpy","ABC",flags,"aac",100,False)
+        self.assertIn("--audio-source=output",output);self.assertIn("--audio-codec=aac",output)
+        self.assertNotIn("--audio-dup",output)
+        with self.assertRaises(ValueError):audio_command("scrcpy","ABC",flags.replace("--require-audio",""),"aac")
         self.assertNotIn("--new-display",cmd)
         with self.assertRaises(ValueError):audio_command("scrcpy","ABC",flags,"opus",999)
         self.assertEqual(video_count([("ABC","audio-only"),("ABC","com.demo.app"),("DEF","phone")],"ABC"),1)
