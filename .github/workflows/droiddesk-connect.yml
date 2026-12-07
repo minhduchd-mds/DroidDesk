@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v0130
+  group: droiddesk-connect-v0131
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.13.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.13.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.13.0 Ultra Edition" --notes "Ultra Edition test candidate. Official scrcpy 5.0.1 default, optional separate Lab folder, local diagnostic export, packaged executable self-test. Android v0.12 compatible. Experimental engine is not bundled; physical QA pending."
+          if gh release view connect-v0.13.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.13.1 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.13.1 Android Desktop Hotfix" --notes "Fix scrcpy 5.0.1 conflicting flex-display and explicit window size flags in both launch paths. Restore Android Desktop as main entry, improve optional native launcher contrast and retain launch failures. APK v0.12 unchanged. Physical Xiaomi retest required."
