@@ -1,6 +1,7 @@
 """Analyze actual scrcpy logs and optionally manually measured latency samples."""
 import argparse,json,re,statistics
 from pathlib import Path
+from state_evidence import state_report
 FPS=re.compile(r"(?m)^\s*(?:INFO:\s*)?(\d+)\s+fps(?:\s+\(\+(\d+) frames skipped\))?\s*$")
 STATE=re.compile(r"DDLAB (RELEASED|RECREATED)")
 def analyze(log,latency=None):
@@ -23,6 +24,7 @@ def analyze(log,latency=None):
     if latency:
         if any(type(x) not in (int,float) or not 0<=x<=10000 for x in latency):raise ValueError("Invalid measured latency sample")
         out["latency_p95_ms"]=round(sorted(latency)[max(0, __import__("math").ceil(len(latency)*.95)-1)],2)
+    out["reverse_channel"]=state_report(log)
     return out
 def main():
     p=argparse.ArgumentParser();p.add_argument("log",type=Path);p.add_argument("--latency-json",type=Path)
