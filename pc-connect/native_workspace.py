@@ -69,7 +69,7 @@ class NativeWorkspace:
         self.home.create_text(34,91,anchor="nw",text="ANDROID  /  NATIVE WORKSPACE",fill=MUTED,font=("Arial",11,"bold"),tags="hero")
         self.home.create_text(34,126,anchor="nw",text="Mở ứng dụng từ Launchpad hoặc Dock bên dưới.",fill=FG,font=("Arial",13),tags="hero")
     def show_home(self):
-        self.hide_panel();self.view="desktop";self.launchpad.pack_forget();self.home.pack(fill="both",expand=True)
+        self.hide_panel();self.view="desktop";self.launchpad.pack_forget();self.home.pack(fill="both",expand=True);self.home.after_idle(self.paint_home)
     def show_launchpad(self):
         self.hide_panel();self.view="launchpad";self.home.pack_forget();self.launchpad.pack(fill="both",expand=True);self.populate()
     def escape(self):
@@ -82,7 +82,7 @@ class NativeWorkspace:
         serial=self.host.serial.get()
         if self.device_id!=serial:
             self.device_id=serial;self.recent=[];self.pinned=[];self.live=[];self.dock_sig=None
-            self.hide_panel();self.populate()
+            self.hide_panel();self.events.clear();self.populate()
         running=live_packages(self.host.processes,serial)
         if running!=self.live:
             self.live=running
@@ -171,7 +171,7 @@ class NativeWorkspace:
         else:self.host.status.set("Dock hỗ trợ tối đa 6 app ghim trong phiên.")
         self.render_dock()
     def launch(self,pkg):
-        if pkg in self.live:self.host.show_sessions();return
+        if pkg in live_packages(self.host.processes,self.host.serial.get()):self.host.show_sessions();return
         self.host.launch_session(pkg,self.host.native_app_resolution())
         self.recent=[pkg]+[p for p in self.recent if p!=pkg]
         self.recent=self.recent[:5]
@@ -260,7 +260,8 @@ class NativeWorkspace:
     def download(self):
         selection=self.files.selection();choice=self.entries.get(selection[0]) if selection else None
         if not choice or choice[0]!="Tệp":self.note.set("Chọn một tệp để tải.");return
-        if self.host.busy or self.host.states.get(self.serial)!="device" or self.host.serial.get()!=self.serial:return
+        if self.host.busy or self.host.states.get(self.serial)!="device" or self.host.serial.get()!=self.serial:
+            self.note.set("Thiết bị không sẵn sàng hoặc đang có tác vụ khác.");return
         serial=self.serial;parts=[*self.parts,choice[1]]
         dest=filedialog.asksaveasfilename(parent=self.win,initialfile=choice[1],title="Lưu bản sao về máy tính")
         if not dest:return

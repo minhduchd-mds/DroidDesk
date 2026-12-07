@@ -10,7 +10,8 @@ def checked_remote(run,adb,serial,parts,kind):
     # No following symlinks into other folders. Canonical emulated root varies by OEM.
     command=f"test -{kind} {q} && realpath {q}"
     resolved=run([adb,"-s",serial,"shell",command],timeout=10).strip()
-    if resolved!=path:raise ValueError("Đường dẫn không xác minh được trong vùng chia sẻ; không truy cập liên kết.")
+    root=run([adb,"-s",serial,"shell","realpath /storage/emulated/0"],timeout=10).strip()
+    if root not in ("/storage/emulated/0","/mnt/user/0/emulated/0","/mnt/runtime/default/emulated/0") or resolved!=root+"/"+"/".join(parts):raise ValueError("Đường dẫn không xác minh được trong vùng chia sẻ; không truy cập liên kết.")
     return path
 def list_shared(run,adb,serial,parts):
     checked_remote(run,adb,serial,parts,"d")
