@@ -29,6 +29,7 @@ PERFORMANCE = {
     "Tiết kiệm": {"desktop":("960x540/120",12,"1M"),"app":("480x854/160",20,"1M"),"limit":3},
     "Cân bằng": {"desktop":("1280x720/120",15,"1M"),"app":("540x960/180",30,"2M"),"limit":3},
     "Chất lượng cao": {"desktop":("1920x1080/160",30,"4M"),"app":("720x1280/240",45,"4M"),"limit":4},
+    "Mượt 60 FPS (thử)": {"desktop":("1280x720/120",15,"1M"),"app":("720x1280/240",60,"6M"),"limit":1},
 }
 
 def performance_options(flags,fps,bitrate):
@@ -233,6 +234,7 @@ class Connect(tk.Tk):
         diag=ttk.Frame(body); diag.pack(fill="x",pady=(6,0))
         ttk.Button(diag,text="Chẩn đoán USB / ADB",command=self.diagnose_usb).pack(side="left")
         ttk.Button(diag,text="Khởi động lại ADB",command=self.restart_adb).pack(side="left",padx=6)
+        ttk.Button(diag,text="Kiểm tra encoder",command=self.encoder_report).pack(side="left",padx=6)
         opts=ttk.Frame(body); opts.pack(fill="x",pady=(16,4))
         ttk.Label(opts,text="Màn hình ảo").pack(side="left")
         ttk.Combobox(opts,textvariable=self.profile,values=list(PROFILES),state="readonly",width=26).pack(side="left",padx=7)
@@ -402,6 +404,19 @@ class Connect(tk.Tk):
                     self.pending_children.append((serial,package,flags))
             self.submit(work,done,quiet=True)
         self.after(1100,self.poll_bridge)
+
+    def encoder_report(self):
+        serial=self.serial.get()
+        if self.busy or self.states.get(serial)!="device" or not self.scrcpy:return
+        if any(k[0]==serial for k in self.processes):
+            self.status.set("Đóng phiên đang chạy trước khi kiểm tra encoder.");return
+        def work():return run([self.scrcpy,"--serial="+serial,"--list-encoders"],timeout=25)
+        def done(out):
+            win=tk.Toplevel(self);win.title("Encoder · danh sách báo cáo");win.geometry("680x460")
+            ttk.Label(win,text="Danh sách encoder không chứng minh 4K/60 FPS.",wraplength=620).pack(pady=8)
+            body=tk.Text(win,wrap="word");body.pack(fill="both",expand=True,padx=10,pady=8)
+            body.insert("1.0",out);body.configure(state="disabled")
+        self.submit(work,done)
 
     def diagnose_usb(self):
         if self.busy: return
