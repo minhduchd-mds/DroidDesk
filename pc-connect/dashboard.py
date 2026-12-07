@@ -40,7 +40,7 @@ class Dashboard:
         self.workspace_text=tk.StringVar(value="Mở ứng dụng từ Dock trên Android Desktop.")
         ttk.Label(card,textvariable=self.workspace_text,style="PanelMuted.TLabel",wraplength=800).pack(anchor="w",pady=(6,0))
         # Scroll only the content panels. The status footer stays visible.
-        viewport=ttk.Frame(body);viewport.pack(fill="both",expand=True)
+        viewport=ttk.Frame(body)
         self.canvas=tk.Canvas(viewport,bg=BG,highlightthickness=0)
         scroll=ttk.Scrollbar(viewport,orient="vertical",command=self.canvas.yview)
         self.canvas.configure(yscrollcommand=scroll.set)
@@ -116,13 +116,40 @@ class Dashboard:
         ttk.Button(actions,text="Task Manager",command=host.show_lifecycle).pack(side="right")
         ttk.Button(actions,text="Phiên chi tiết",command=host.show_sessions).pack(side="right",padx=6)
         ttk.Button(actions,text="Xuất báo cáo",command=host.export_ultra_report).pack(side="right")
-        footer=ttk.Frame(body);footer.pack(fill="x",pady=(8,0))
+        footer=ttk.Frame(body);footer.pack(side="bottom",fill="x",pady=(8,0))
         audio=ttk.Frame(footer);audio.pack(fill="x")
         self.device_button(audio,"Kết nối lại âm thanh",host.toggle_audio_only).pack(side="right",padx=(8,0))
-        ttk.Label(audio,textvariable=host.audio_status,foreground=BLUE,wraplength=690).pack(side="left",fill="x",expand=True)
-        ttk.Label(footer,textvariable=host.error_text,style="Error.TLabel",wraplength=940).pack(fill="x",pady=(4,0))
-        ttk.Label(footer,textvariable=host.status,style="Muted.TLabel",wraplength=940).pack(fill="x",pady=(3,0))
+        self.audio_preview=tk.StringVar(master=host)
+        self.status_preview=tk.StringVar(master=host)
+        self.error_preview=tk.StringVar(master=host)
+        ttk.Label(audio,textvariable=self.audio_preview,foreground=BLUE,wraplength=560).pack(side="left",fill="x",expand=True)
+        details=ttk.Frame(footer);details.pack(fill="x",pady=(4,0))
+        ttk.Button(details,text="Chi tiết trạng thái",command=self.status_details).pack(side="right")
+        messages=ttk.Frame(details);messages.pack(side="left",fill="x",expand=True)
+        ttk.Label(messages,textvariable=self.error_preview,style="Error.TLabel",wraplength=650).pack(fill="x")
+        ttk.Label(messages,textvariable=self.status_preview,style="Muted.TLabel",wraplength=650).pack(fill="x",pady=(3,0))
+        viewport.pack(fill="both",expand=True)
+        # Bind scrolling inside static panels, but not controls with their own wheel behavior.
+        self.bind_panel_scroll(content)
         self.tick()
+    def bind_panel_scroll(self,widget):
+        if isinstance(widget,(ttk.Frame,ttk.Label,tk.Frame)):
+            widget.bind("<MouseWheel>",self.wheel)
+            widget.bind("<Button-4>",lambda e:self.canvas.yview_scroll(-2,"units"))
+            widget.bind("<Button-5>",lambda e:self.canvas.yview_scroll(2,"units"))
+        for child in widget.winfo_children():self.bind_panel_scroll(child)
+    def status_details(self):
+        h=self.host
+        win=tk.Toplevel(h);win.title("Trạng thái DroidDesk");win.geometry("720x420")
+        body=tk.Text(win,wrap="word",bg=PANEL,fg=FG,insertbackground=FG,font=(FONT,11),padx=12,pady=12)
+        body.pack(fill="both",expand=True,padx=12,pady=12)
+        def refresh():
+            value="KẾT NỐI\n"+self.connection_text.get()+"\n\nÂM THANH\n"+h.audio_status.get()+"\n\nLỖI GẦN NHẤT\n"+(h.error_text.get() or "Không có lỗi được ghi nhận")+"\n\nTRẠNG THÁI\n"+h.status.get()
+            body.configure(state="normal");body.delete("1.0","end");body.insert("1.0",value);body.configure(state="disabled")
+        row=ttk.Frame(win);row.pack(fill="x",padx=12,pady=(0,12))
+        ttk.Button(row,text="Làm mới",command=refresh).pack(side="left")
+        ttk.Button(row,text="Sao chép",command=lambda:(win.clipboard_clear(),win.clipboard_append(body.get("1.0","end-1c")))).pack(side="right")
+        refresh()
     def device_button(self,parent,text,command,**kw):
         b=ttk.Button(parent,text=text,command=command,**kw);self.device_controls.append(b);return b
     def tool_button(self,parent,text,command):
@@ -171,5 +198,8 @@ class Dashboard:
                 if key==selected:self.tree.selection_set(item)
             self.empty.set("Trạng thái tiến trình cục bộ; FPS là giới hạn cấu hình, không phải số đo." if rows else "Chưa có phiên · chọn Mở Desktop Android.")
         self.update_selection()
+        self.audio_preview.set(status_text(h.audio_status.get(),100))
+        self.error_preview.set(status_text(h.error_text.get(),100))
+        self.status_preview.set(status_text(h.status.get(),120))
         if self.tick_id is not None:h.after_cancel(self.tick_id)
         self.tick_id=h.after(500,self.tick)
