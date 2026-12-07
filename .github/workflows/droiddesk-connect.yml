@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v050
+  group: droiddesk-connect-v060
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.5.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.5.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.5.0 Performance" --notes "Performance presets: lower virtual-display resolution, FPS caps and bitrate; session limits, staggered startup, running-session manager and read-only resource snapshot. Android v0.9 compatible. Device performance not benchmarked yet. Unsigned/not notarized; extract entire ZIP."
+          if gh release view connect-v0.6.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.6.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.6.0 Safe Native Desktop" --notes "Native host shell, bounded read-only Files pane, separate windows, legacy recovery, experimental single-stream 60 FPS. Device testing required. Android v0.10 recommended for legacy Files."
