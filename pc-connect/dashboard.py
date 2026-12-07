@@ -136,25 +136,32 @@ class Dashboard:
         return self.row_keys.get(ids[0]) if ids else None
     def selected_action(self,action):
         key=self.selected()
-        if key is None or key[0]!=self.host.serial.get() or key not in self.host.processes:return
-        if action=="focus" and key[1]!="audio-only":self.host.window_action(key,"focus")
-        elif action=="close":self.host.request_close_stream(key,parent=self.host)
+        h=self.host
+        allowed=selected_state(key,h.serial.get(),h.processes,h.terminate_deadlines,h.busy)
+        if action=="focus" and allowed["focus"]:h.window_action(key,"focus")
+        elif action=="close" and allowed["close"]:h.request_close_stream(key,parent=h)
     def update_selection(self):
         key=self.selected()
-        self.focus.state(["!disabled"] if key and key[1]!="audio-only" else ["disabled"])
-        self.end.state(["!disabled"] if key else ["disabled"])
+        h=self.host;allowed=selected_state(key,h.serial.get(),h.processes,h.terminate_deadlines,h.busy)
+        self.focus.state(["!disabled"] if allowed["focus"] else ["disabled"])
+        self.end.state(["!disabled"] if allowed["close"] else ["disabled"])
     def tick(self):
         h=self.host
         if h.exiting:return
         serial=h.serial.get();ready=h.states.get(serial)=="device" and bool(h.adb and h.scrcpy)
-        for b in self.device_controls:b.state(["!disabled"] if ready else ["disabled"])
+        key=(serial,h.desktop_package);alive=session_alive(h.processes,key,h.terminate_deadlines)
+        policy=action_state(ready,h.busy,alive,key in h.terminate_deadlines)
+        for b in self.device_controls:b.state(["!disabled"] if policy["device"] else ["disabled"])
+        for b in self.tool_controls:b.state(["!disabled"] if policy["tools"] else ["disabled"])
+        self.primary.state(["!disabled"] if policy["open"] else ["disabled"])
         a,b,c=connection_counts(h.states)
         state=f"{a} sẵn sàng  ·  {b} chờ cấp quyền  ·  {c} ngoại tuyến" if h.adb and h.scrcpy else "Thiếu công cụ ADB / scrcpy · giải nén đầy đủ ZIP"
         if h.busy:state+="  ·  Đang xử lý"
         self.connection_text.set(state)
         self.connection_label.configure(foreground=GREEN if ready else MUTED)
         self.catalog_text.set(catalog_summary(h.packages,h.catalog) if h.loaded_serial==serial and serial else "Chưa đồng bộ ứng dụng")
-        self.primary.configure(text="Về Desktop Android  ›" if (serial,h.desktop_package) in h.processes else "Mở Desktop Android  ›")
+        self.primary.configure(text="Đang đóng Desktop…" if key in h.terminate_deadlines else "Về Desktop Android  ›" if alive else "Mở Desktop Android  ›")
+        self.workspace_text.set("Desktop có phiên truyền · mở ứng dụng từ Dock Android." if alive else "Mở Desktop để sử dụng ứng dụng Android trên máy tính." if ready else "Kết nối điện thoại và xác nhận quyền USB debugging.")
         rows=session_rows(h.processes,h.session_configs,h.catalog,serial,h.desktop_package,h.terminate_deadlines)
         sig=(serial,tuple((key,values) for key,values in rows))
         if sig!=self.signature:
@@ -163,6 +170,6 @@ class Dashboard:
                 item=self.tree.insert("","end",values=values,tags=("odd" if i%2 else "even",));self.row_keys[item]=key
                 if key==selected:self.tree.selection_set(item)
             self.empty.set("Trạng thái tiến trình cục bộ; FPS là giới hạn cấu hình, không phải số đo." if rows else "Chưa có phiên · chọn Mở Desktop Android.")
-            self.update_selection()
+        self.update_selection()
         if self.tick_id is not None:h.after_cancel(self.tick_id)
         self.tick_id=h.after(500,self.tick)
