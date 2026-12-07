@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v070
+  group: droiddesk-connect-v080
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.7.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.7.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.7.0 App Launchpad" --notes "Native Launchpad with actual Android launcher labels and icons from Android v0.11 via authorized ADB, search, recent-app dock, bounded Files panel. Real device validation required. Extract entire ZIP."
+          if gh release view connect-v0.8.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.8.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.8.0 Smart Lifecycle" --notes "Smart Lifecycle Task Manager, opt-in confirmed Force Stop for eligible third-party media apps, PSS snapshots, owned stream cleanup and reconnect inspection. Smart Suspend remains research. Compatible with Android v0.11. Physical testing required."

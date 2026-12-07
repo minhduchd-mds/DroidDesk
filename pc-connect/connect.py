@@ -554,6 +554,9 @@ class Connect(tk.Tk):
             changed = states != self.states
             lost={s for s,v in self.states.items() if v=="device" and states.get(s)!="device"}
             self.states = states
+            for key,record in self.lifecycle.records.items():
+                if record["state"]=="disconnected" and states.get(key[0])=="device" and key not in self.processes:
+                    self.inspect_queue.setdefault(key,False)
             for serial in lost:
                 self.lifecycle.disconnect(serial)
                 self.bridges.pop(serial,None)

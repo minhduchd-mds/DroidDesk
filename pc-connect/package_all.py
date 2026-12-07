@@ -59,7 +59,7 @@ def main(target):
         assert "--new-display" in help_text and "--start-app" in help_text
         exe = root / "dist" / ("DroidDeskConnect" + ext)
         shutil.copy2(exe, bundle / exe.name)
-        for file in ("README.md", "connect.py", "test_connect.py", "package_all.py", "workspace_core.py", "native_workspace.py", "test_workspace.py", "app_catalog.py", "test_catalog.py"):
+        for file in ("README.md", "connect.py", "test_connect.py", "package_all.py", "workspace_core.py", "native_workspace.py", "test_workspace.py", "app_catalog.py", "test_catalog.py", "lifecycle_policy.py", "process_inspector.py", "lifecycle_state.py", "lifecycle_ui.py", "test_lifecycle.py"):
             shutil.copy2(root / file, bundle / file)
         (bundle / "THIRD-PARTY.txt").write_text(
             "Unmodified official scrcpy distribution: " + BASE + name + "\n"
