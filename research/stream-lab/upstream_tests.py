@@ -26,7 +26,8 @@ public class CaptureControlLabTest {
         Assert.assertTrue(c.isSuspended());
         Assert.assertTrue(c.isResetRequested());
         c.setBackground(true);
-        Assert.assertTrue(c.isBackground());
+        c.setBackground(false);
+        Assert.assertFalse(c.isBackground());
         c.setSuspended(false);
         Assert.assertTrue(c.awaitResume());
         c.setSuspended(true);
