@@ -5,7 +5,8 @@ import shutil
 import subprocess
 import sys
 import tkinter as tk
-from tkinter import ttk, messagebox, simpledialog
+from tkinter import ttk, messagebox, simpledialog, filedialog
+import json
 import ipaddress
 import tempfile
 import secrets
@@ -28,6 +29,8 @@ from stream_metrics import fps_summary,thermal_status
 from quality_ui import QualityWindow
 from host_media import decoder_args,audio_command,video_count
 from adaptive_scheduler import snapshot,admission,describe
+from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
+from ultra_report import session_report
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -186,7 +189,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.12 · Advanced Desktop")
+        self.title("DroidDesk Connect 0.13.0 · Ultra Edition")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -212,6 +215,10 @@ class Connect(tk.Tk):
         self.sensor_samples={}
         self.sensor_label=tk.StringVar(value="Nhiệt/RAM: chưa đo")
         self.ultra_sessions=set()
+        self.lab_sessions=set()
+        self.lab_folder=None
+        self.lab_suspend=tk.BooleanVar(value=False)
+        self.lab_adaptive=tk.BooleanVar(value=False)
         self.packages = []
         self.busy = False
         self.states = {}
@@ -341,6 +348,7 @@ class Connect(tk.Tk):
             if process.poll() is not None:
                 self.terminate_deadlines.pop(key,None)
                 self.ultra_sessions.discard(key)
+                self.lab_sessions.discard(key)
                 connected=self.states.get(key[0])=="device" and not self.exiting
                 ask=self.lifecycle.ended(key,process.returncode,connected)
                 if connected and key in self.lifecycle.records: self.inspect_queue[key]=ask
@@ -557,6 +565,57 @@ class Connect(tk.Tk):
             except ValueError as e:self.status.set(str(e)+" Hãy đóng bớt phiên; không tự dừng app.")
         self.submit(lambda:snapshot(run,self.adb,serial),done,quiet=quiet)
 
+    def choose_lab(self):
+        folder=filedialog.askdirectory(parent=self,title="Chọn thư mục Lab riêng đã giải nén")
+        if folder:
+            self.lab_folder=folder
+            self.status.set("Đã chọn thư mục Lab; sẽ kiểm tra phiên bản trước khi chạy.")
+
+    def launch_lab(self):
+        serial=self.serial.get()
+        if self.busy or self.exiting or self.states.get(serial)!="device" or not self.lab_folder:
+            self.status.set("Kết nối thiết bị, chọn thư mục Lab và chờ tác vụ hiện tại.");return
+        if any(k[0]==serial for k in self.processes):
+            self.status.set("Đóng mọi phiên trên thiết bị trước khi thử Lab.");return
+        pkg=simpledialog.askstring("Ứng dụng thử nghiệm","Nhập package ID ứng dụng đã đồng bộ (không chứa dữ liệu chưa lưu):",parent=self)
+        if not pkg:return
+        if pkg not in self.packages or not PACKAGE.fullmatch(pkg) or pkg==DESKTOP_PACKAGE:
+            self.status.set("Package không có trong danh sách app phù hợp.");return
+        if not messagebox.askyesno("Experimental Engine","Chỉ dùng bộ Lab từ GitHub Actions của DroidDesk. Có thể mất trạng thái app hoặc treo. Không tự khởi chạy lại. Tiếp tục?",parent=self):return
+        folder=self.lab_folder;suspend=self.lab_suspend.get();adaptive=self.lab_adaptive.get()
+        def work():
+            sample=snapshot(run,self.adb,serial)
+            admission("Cân bằng",True,0,sample,True)
+            exe,server=validate_lab(folder,run)
+            env=clean_engine_env(self.adb)
+            env["SCRCPY_SERVER_PATH"]=server
+            env["DROIDDESK_LAB_SUSPEND"]="1" if suspend else "0"
+            env["DROIDDESK_LAB_ADAPTIVE"]="1" if adaptive else "0"
+            return lab_args(exe,serial,pkg),env
+        def done(result):
+            if self.serial.get()!=serial or self.states.get(serial)!="device" or any(k[0]==serial for k in self.processes):return
+            cmd,env=result;key=(serial,pkg)
+            self.start_window(key,cmd,config=("Lab experimental","720x1280/240",30),engine_env=env)
+            if key in self.processes:
+                self.lab_sessions.add(key);self.ultra_sessions.add(key)
+                self.lifecycle.allowed.discard(key)
+                self.status.set("Lab đang thử nghiệm; đóng cửa sổ để trở về engine chính thức.")
+        self.submit(work,done)
+
+    def export_ultra_report(self):
+        serial=self.serial.get();rows=[]
+        for key,(proc,log) in self.processes.items():
+            if key[0]!=serial:continue
+            try:tail=read_log_tail(log)
+            except OSError:tail=None
+            rows.append(session_report(key,self.session_configs.get(key,("—","—","—")),tail,"lab" if key in self.lab_sessions else "official"))
+        dest=filedialog.asksaveasfilename(parent=self,defaultextension=".json",filetypes=[("JSON","*.json")])
+        if not dest:return
+        try:
+            Path(dest).write_text(json.dumps({"version":APP_VERSION,"sessions":rows,"sensors":self.sensor_samples.get(serial,{})},ensure_ascii=False,indent=2),encoding="utf-8")
+            self.status.set("Đã xuất báo cáo cục bộ (không chứa serial hoặc raw log).")
+        except OSError as exc:self.status.set(str(exc))
+
     def show_quality(self):
         if self.quality_window is not None and self.quality_window.win.winfo_exists():
             self.quality_window.win.lift();self.quality_window.refresh()
@@ -565,6 +624,8 @@ class Connect(tk.Tk):
 
     def toggle_audio_only(self):
         serial=self.serial.get();key=(serial,"audio-only")
+        if any(k[0]==serial for k in self.lab_sessions):
+            self.status.set("Đóng Lab trước khi mở Audio-only.");return
         if self.exiting or self.busy or self.states.get(serial)!="device" or not self.scrcpy:return
         if key in self.processes:
             self.terminate_owned(key,"user");return
@@ -817,14 +878,14 @@ class Connect(tk.Tk):
                 self.apps.insert("end", package)
         if self.native_shell is not None and self.native_shell.alive(): self.native_shell.populate()
 
-    def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None):
+    def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None, engine_env=None):
         if key in self.processes:
             self.status.set("This session is already open; use its existing window.")
             return
         try:
             log = tempfile.TemporaryFile()
             try:
-                process = subprocess.Popen(cmd, shell=False, env={**os.environ, "ADB": self.adb}, cwd=str(Path(self.scrcpy).parent), stdout=log, stderr=subprocess.STDOUT, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+                process = subprocess.Popen(cmd, shell=False, env=engine_env if engine_env is not None else clean_engine_env(self.adb), cwd=str(Path(cmd[0]).resolve().parent), stdout=log, stderr=subprocess.STDOUT, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
             except OSError:
                 log.close()
                 raise
@@ -981,5 +1042,13 @@ class Connect(tk.Tk):
         self.pool.shutdown(wait=False,cancel_futures=True)
         self.destroy()
 
+def self_test():
+    adb,scrcpy=find_tools()
+    if not adb or not scrcpy:raise RuntimeError("Missing bundled tools")
+    for exe,args in ((adb,["version"]),(scrcpy,["--version"])):
+        subprocess.run([exe,*args],env=clean_engine_env(adb),cwd=str(Path(exe).parent),check=True,timeout=20)
+    if not Path(scrcpy).with_name("scrcpy-server").is_file():raise RuntimeError("Missing official server")
+    print("DroidDesk Connect "+APP_VERSION+" self-test OK")
 if __name__ == "__main__":
-    Connect().mainloop()
+    if "--self-test" in sys.argv:self_test()
+    else:Connect().mainloop()
