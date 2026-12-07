@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
 from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
-from native_workspace import NativeWorkspace
+from finder_window import FinderWindow
 from desktop_state import launch_geometry
 from window_native import operate,target_rect
 from app_catalog import fetch_catalog,app_title
@@ -228,7 +228,6 @@ class Connect(tk.Tk):
         self.loaded_serial = None
         self.connection = tk.StringVar(value="Checking bundled tools…")
         self.serial = tk.StringVar()
-        self.search = tk.StringVar()
         self.profile = tk.StringVar(value=list(PROFILES)[0])
         self.audio_mode = tk.StringVar(value=AUDIO_MODES[0])
         self.codec = tk.StringVar(value="aac")
@@ -250,7 +249,7 @@ class Connect(tk.Tk):
         self.launch_errors={}
         self.started_at={}
         self.error_text=tk.StringVar(value="")
-        self.native_shell=None
+        self.finder_window=None
         self.launch_layout=tk.StringVar(value="Tự động")
         self.catalog={}
         self.desktop_package=DESKTOP_PACKAGE
@@ -297,7 +296,7 @@ class Connect(tk.Tk):
         ttk.Button(opts2,text="Desktop Android",command=self.open_legacy_desktop).pack(side="right")
         safe=ttk.Frame(body); safe.pack(fill="x",pady=(2,4))
         ttk.Button(safe,text="Kết nối lại âm thanh",command=self.toggle_audio_only).pack(side="left")
-        ttk.Button(safe,text="Về Desktop / thoát app kẹt",command=self.recover_desktop).pack(side="left",padx=6)
+        ttk.Button(safe,text="Về Desktop",command=self.recover_desktop).pack(side="left",padx=6)
         ttk.Button(safe,text="Tệp trên điện thoại",command=self.open_native_files).pack(side="right")
         perf=ttk.Frame(body); perf.pack(fill="x",pady=(2,6))
         ttk.Label(perf,text="Hiệu năng").pack(side="left")
@@ -308,17 +307,7 @@ class Connect(tk.Tk):
         ttk.Button(perf,text="Đo tài nguyên",command=self.measure_resources).pack(side="right",padx=6)
         ttk.Label(body,text="Cấu hình áp dụng cho phiên mới; đóng/mở lại để đổi chất lượng phiên cũ.",foreground="#a8c7e3").pack(anchor="w")
         ttk.Label(body,text="Alt+O: tắt màn hình · Alt+Shift+O: bật lại · Alt+R: yêu cầu xoay",foreground="#a8c7e3").pack(anchor="w")
-        ttk.Label(body, text="Tìm ứng dụng (package)").pack(anchor="w", pady=(10,4))
-        ttk.Entry(body, textvariable=self.search).pack(fill="x")
-        self.search.trace_add("write", lambda *_: self.filter_apps())
-        self.apps = tk.Listbox(body, bg="#23354b", fg="#e5eefb", selectbackground="#4679a6",
-                               relief="flat", font=("Arial", 12), activestyle="none")
-        self.apps.pack(fill="both", expand=True, pady=8)
-        self.apps.bind("<Double-Button-1>", lambda e: self.open_app())
-        row = ttk.Frame(body); row.pack(fill="x")
-        ttk.Label(row,text="Mỗi điện thoại: 1 phiên thu âm / giữ thức").pack(side="left")
-        ttk.Button(row, text="Open selected app", command=self.open_app).pack(side="right", padx=3)
-        ttk.Button(row, text="Mirror phone", command=self.mirror).pack(side="right", padx=3)
+        ttk.Label(body,text="Mở ứng dụng từ Dock hoặc bảng Ứng dụng trên Android Desktop.",foreground="#a8c7e3",wraplength=780).pack(anchor="w",pady=(12,4))
         ttk.Label(body,textvariable=self.audio_status,wraplength=780,foreground="#a8c7e3").pack(anchor="w",pady=3)
         ttk.Label(body, textvariable=self.error_text, foreground="#ffb6a9", wraplength=780).pack(anchor="w", pady=(8,0))
         ttk.Label(body, textvariable=self.status, wraplength=780).pack(anchor="w", pady=(6,0))
@@ -891,6 +880,7 @@ class Connect(tk.Tk):
         self.launch_session("com.android.settings", PROFILES[self.profile.get()], test=True)
 
     def device_changed(self):
+        if self.finder_window is not None and self.finder_window.alive():self.finder_window.close()
         self.user_launches.clear();self.error_text.set("")
         self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
         self.packages = []
@@ -926,12 +916,8 @@ class Connect(tk.Tk):
         self.submit(work,done)
 
     def filter_apps(self):
-        self.apps.delete(0, "end")
-        q = self.search.get().lower().strip()
-        for package in self.packages:
-            if q in package.lower() or q in app_title(self.catalog,package).lower():
-                self.apps.insert("end", package)
-        if self.native_shell is not None and self.native_shell.alive(): self.native_shell.populate()
+        # App catalog remains for diagnostics and package labels; no PC launcher.
+        pass
 
     def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None, engine_env=None):
         cmd=compatible_window_args(cmd)
@@ -1065,24 +1051,10 @@ class Connect(tk.Tk):
                 self.error_text.set(key[1]+" · "+error)
         self.submit(make,done,on_error=failed)
 
-    def open_app(self):
-        selection=self.apps.curselection()
-        if not selection:
-            self.status.set("Chọn ứng dụng trước."); return
-        self.launch_session(self.apps.get(selection[0]),PROFILES[self.profile.get()])
-
-    def native_app_resolution(self):
-        return PROFILES[self.profile.get()]
-
-    def open_desktop(self):
-        if self.native_shell is None or not self.native_shell.alive():
-            self.native_shell=NativeWorkspace(self)
-        else: self.native_shell.show()
-        if not self.packages and not self.busy: self.refresh_apps()
-
     def open_native_files(self):
-        self.open_desktop()
-        self.native_shell.open_files()
+        if self.finder_window is None or not self.finder_window.alive():
+            self.finder_window=FinderWindow(self)
+        else:self.finder_window.show()
 
     def open_legacy_desktop(self):
         if self.performance.get()=="Mượt 60 FPS (thử)":
@@ -1091,11 +1063,9 @@ class Connect(tk.Tk):
         self.launch_session(DESKTOP_PACKAGE,DESKTOP_SIZE)
 
     def recover_desktop(self):
-        self.open_desktop()
         key=(self.serial.get(),DESKTOP_PACKAGE)
-        if key not in self.processes: return
-        if messagebox.askyesno("Về Desktop","Đóng phiên Android Desktop cũ đang bị che? Các cửa sổ độc lập vẫn giữ nguyên. Lưu dữ liệu trước.",parent=self):
-            self.terminate_owned(key,"recovery")
+        if key in self.processes:self.window_action(key,"focus")
+        else:self.open_legacy_desktop()
 
     def mirror(self):
         self.launch_session()
