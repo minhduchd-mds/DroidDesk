@@ -34,7 +34,7 @@ def windows_action(pid,action,rect=None):
     if not u.SetForegroundWindow(hwnd):raise RuntimeError("Windows giới hạn chuyển foreground; chọn cửa sổ từ taskbar.")
     return "Đã chuyển cửa sổ."
 def mac_action(pid,action,rect=None):
-    lines=['tell application "System Events"','set matches to every application process whose unix id is '+str(pid),'if (count of matches) is not 1 then error "Process unavailable"','set p to item 1 of matches','tell p','if (count of windows) is not 1 then error "Window ambiguous"','set w to window 1']
+    lines=['tell application "System Events"','set matchingProcesses to every application process whose unix id is '+str(pid),'if (count of matchingProcesses) is not 1 then error "Process unavailable"','set p to item 1 of matchingProcesses','tell p','if (count of windows) is not 1 then error "Window ambiguous"','set w to window 1']
     if action=="minimize":lines+=['set value of attribute "AXMinimized" of w to true']
     else:
         lines+=['if exists attribute "AXMinimized" of w then set value of attribute "AXMinimized" of w to false']

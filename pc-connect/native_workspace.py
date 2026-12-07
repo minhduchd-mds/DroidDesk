@@ -153,7 +153,7 @@ class NativeWorkspace:
             self.restore_id=self.win.after(2000,step)
         step()
     def control_center(self):
-        win=tk.Toplevel(self.win);win.title("DroidDesk · Control Center");win.geometry("480x390")
+        win=tk.Toplevel(self.win);win.title("DroidDesk · Control Center");win.geometry("480x450")
         ttk.Label(win,text="Control Center",font=("Arial",22,"bold")).pack(anchor="w",padx=16,pady=12)
         for label,var,values in (("Hình nền",self.theme,tuple(THEMES)),("Vị trí cửa sổ mới",self.host.launch_layout,LAYOUTS),("Hiệu năng",self.host.performance,("Tiết kiệm","Cân bằng","Chất lượng cao","Mượt 60 FPS (thử)"))):
             row=ttk.Frame(win);row.pack(fill="x",padx=16,pady=6)
@@ -161,8 +161,27 @@ class NativeWorkspace:
             cb=ttk.Combobox(row,textvariable=var,values=values,state="readonly",width=20);cb.pack(side="right")
             if var is self.theme:cb.bind("<<ComboboxSelected>>",self.paint_home)
         ttk.Label(win,text="Chỉ vị trí khởi tạo cửa sổ mới; cửa sổ đang chạy không bị di chuyển.",wraplength=440).pack(padx=16,pady=8)
-        for title,fn in (("Performance Lab",self.host.show_quality),("Task Manager",self.host.show_lifecycle),("Kết nối thiết bị",self.host.lift)):
+        for title,fn in (("Performance Lab",self.host.show_quality),("Task Manager",self.host.show_lifecycle),("Clipboard",self.clipboard_manager),("Kết nối thiết bị",self.host.lift)):
             ttk.Button(win,text=title,command=fn).pack(fill="x",padx=16,pady=3)
+    def clipboard_manager(self):
+        win=tk.Toplevel(self.win);win.title("DroidDesk · Clipboard");win.geometry("650x390")
+        ttk.Label(win,text="Clipboard văn bản",font=("Arial",18,"bold")).pack(anchor="w",padx=14,pady=10)
+        ttk.Label(win,text="Chỉ đọc clipboard PC khi anh nhấn lấy văn bản. Không lưu lịch sử, không tự đọc dữ liệu điện thoại.",wraplength=610).pack(anchor="w",padx=14)
+        editor=tk.Text(win,wrap="word",undo=True);editor.pack(fill="both",expand=True,padx=14,pady=8)
+        def read():
+            try:value=self.win.clipboard_get()
+            except tk.TclError:self.host.status.set("Clipboard không chứa văn bản.");return
+            if len(value)>100000:self.host.status.set("Văn bản vượt giới hạn 100.000 ký tự.");return
+            editor.delete("1.0","end");editor.insert("1.0",value)
+        def copy():
+            value=editor.get("1.0","end-1c")
+            if len(value)>100000:self.host.status.set("Văn bản vượt giới hạn.");return
+            self.win.clipboard_clear();self.win.clipboard_append(value)
+            self.host.status.set("Đã sao chép văn bản vào clipboard PC.")
+        row=ttk.Frame(win);row.pack(fill="x",padx=14,pady=4)
+        for title,fn in (("Lấy từ PC",read),("Sao chép vào PC",copy),("Xóa nội dung ô",lambda:editor.delete("1.0","end"))):
+            ttk.Button(row,text=title,command=fn).pack(side="left",padx=3)
+        ttk.Label(win,text="Để chuyển sang Android, dùng chức năng paste của scrcpy trong cửa sổ app. Clipboard có thể chứa dữ liệu nhạy cảm; kiểm tra trước khi dán.",wraplength=610).pack(padx=14,pady=8)
     def notifications(self):
         win=tk.Toplevel(self.win);win.title("DroidDesk · Hoạt động");win.geometry("680x420")
         ttk.Label(win,text="Hoạt động DroidDesk trên máy này",font=("Arial",17,"bold")).pack(anchor="w",padx=12,pady=10)
