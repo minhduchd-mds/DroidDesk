@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v041
+  group: droiddesk-connect-v050
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.4.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.4.1 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.4.1 USB Diagnostics" --notes "Portable desktop companion with macOS USB inventory and ADB diagnostic/restart controls. Android v0.9 required for independent workspace windows. Physical Mac/phone connection still requires validation. Unsigned/not notarized; extract entire ZIP."
+          if gh release view connect-v0.5.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.5.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.5.0 Performance" --notes "Performance presets: lower virtual-display resolution, FPS caps and bitrate; session limits, staggered startup, running-session manager and read-only resource snapshot. Android v0.9 compatible. Device performance not benchmarked yet. Unsigned/not notarized; extract entire ZIP."
