@@ -18,8 +18,8 @@ class NativeWorkspace:
             ttk.Button(top,text=title,command=fn).pack(side="left",padx=3)
         tk.Label(top,textvariable=host.connection,bg=PANEL,fg=MUTED).pack(side="right",padx=12)
         self.canvas=tk.Frame(self.win,bg=BG);self.canvas.pack(fill="both",expand=True,padx=22,pady=16)
-        tk.Label(self.canvas,text="Workspace",bg=BG,fg=FG,font=("Arial",28,"bold")).pack(anchor="w")
-        tk.Label(self.canvas,text="Android apps · Desktop render trên PC",bg=BG,fg=MUTED).pack(anchor="w",pady=(4,12))
+        tk.Label(self.canvas,text="Launchpad",bg=BG,fg=FG,font=("Arial",28,"bold")).pack(anchor="w")
+        tk.Label(self.canvas,text="Ứng dụng Android thật · Chạm icon để mở cửa sổ riêng",bg=BG,fg=MUTED).pack(anchor="w",pady=(4,12))
         search=tk.Frame(self.canvas,bg=BG);search.pack(fill="x",pady=(0,12))
         self.query=tk.StringVar();ttk.Entry(search,textvariable=self.query).pack(side="left",fill="x",expand=True)
         ttk.Button(search,text="Đồng bộ icon",command=host.refresh_apps).pack(side="right",padx=(10,0))
@@ -105,7 +105,7 @@ class NativeWorkspace:
     def open_files(self):
         self.hide_panel();self.parts=[];self.serial=self.host.serial.get()
         self.panel=tk.Frame(self.canvas,bg=PANEL,highlightbackground="#627894",highlightthickness=1)
-        self.panel.place(relx=.5,rely=.53,relwidth=.82,relheight=.80,anchor="center")
+        self.panel.place(relx=.5,rely=.53,relwidth=.82,relheight=.80,anchor="center");self.panel.lift()
         top=tk.Frame(self.panel,bg=PANEL);top.pack(fill="x")
         tk.Label(top,text="Tệp trên điện thoại",bg=PANEL,fg=FG,font=("Arial",15,"bold")).pack(side="left",padx=12,pady=8)
         ttk.Button(top,text="× Đóng",command=self.hide_panel).pack(side="right",padx=8,pady=5)
@@ -149,7 +149,7 @@ class NativeWorkspace:
             if self.panel is None or req!=self.request or not self.alive():return
             d,f,error=result;self.render(d,f);self.note.set(error or f"{len(d)} thư mục · {len(f)} tệp")
         if not self.host.submit(work,done,quiet=True):
-            self.note.set("Đang có tác vụ khác. Thử lại…")
+            self.note.set("Đang đồng bộ dữ liệu. Thử lại…")
             self.panel.after(350,lambda:self.load() if self.panel is not None and req==self.request else None)
     def enter(self):
         s=self.files.selection();choice=self.entries.get(s[0]) if s else None
