@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.10.0 — GPU & Scheduler (experimental)
+# DroidDesk Connect 0.11.0 — Desktop Experience (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## Desktop Experience
+Open Native Desktop; use Ứng dụng for Launchpad, right-click or Ctrl-click an icon to pin, and Finder for bounded shared-file navigation and explicit copies. Control Center changes wallpaper and initial placement for new app windows. Activity history is local and does not include Android notifications. See [Batch 06](../docs/BATCH-06-DESKTOP.md).
 
 ## GPU & adaptive scheduler
 Bundled scrcpy 5.0.1 uses GPU decode automatically when possible. Performance Lab offers auto/native/software decoder, read-only thermal/RAM admission for new streams and device-wide audio-only toggle. Task Manager offers confirmed release/reopen without Force Stop; it is not transparent suspend. See [Batch 05](../docs/BATCH-05-GPU-SCHEDULER.md). Android v0.12 remains compatible.
