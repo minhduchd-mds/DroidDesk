@@ -191,7 +191,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.13.0 · Ultra Edition")
+        self.title("DroidDesk Connect 0.13.1 · Android Desktop")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -388,6 +388,7 @@ class Connect(tk.Tk):
             serial=self.serial.get()
             request=self.user_launches.take(serial,self.states.get(serial)=="device")
             if request:self.launch_session(*request)
+            else:self.status.set("Yêu cầu mở đã hết hạn hoặc thiết bị thay đổi; chọn app lại.")
         if not self.busy and not self.exiting and self.inspect_queue:
             key,ask=self.inspect_queue.popitem()
             if key not in self.processes and self.states.get(key[0])=="device": self.inspect_lifecycle(key,ask=ask)
