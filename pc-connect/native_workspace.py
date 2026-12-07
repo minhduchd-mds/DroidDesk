@@ -14,7 +14,7 @@ class NativeWorkspace:
         self.win.bind("<Escape>",lambda e:self.hide_panel())
         top=tk.Frame(self.win,bg=PANEL);top.pack(fill="x")
         tk.Label(top,text="◈ DroidDesk",bg=PANEL,fg=FG,font=("Arial",16,"bold")).pack(side="left",padx=18,pady=10)
-        for title,fn in (("Desktop",self.hide_panel),("Tệp",self.open_files),("Phiên",host.show_sessions),("Kết nối",host.lift)):
+        for title,fn in (("Desktop",self.hide_panel),("Tệp",self.open_files),("Task Manager",host.show_lifecycle),("Kết nối",host.lift)):
             ttk.Button(top,text=title,command=fn).pack(side="left",padx=3)
         tk.Label(top,textvariable=host.connection,bg=PANEL,fg=MUTED).pack(side="right",padx=12)
         self.canvas=tk.Frame(self.win,bg=BG);self.canvas.pack(fill="both",expand=True,padx=22,pady=16)
@@ -33,7 +33,7 @@ class NativeWorkspace:
         ttk.Button(pager,text="Sau →",command=lambda:self.change_page(1)).pack(side="left")
         self.query.trace_add("write",lambda *_:self.reset_search())
         dock=tk.Frame(self.win,bg=PANEL);dock.pack(fill="x",side="bottom")
-        for title,fn in (("Ứng dụng",self.hide_panel),("Tệp",self.open_files),("Cửa sổ",host.show_sessions)):
+        for title,fn in (("Ứng dụng",self.hide_panel),("Tệp",self.open_files),("Task Manager",host.show_lifecycle)):
             ttk.Button(dock,text=title,command=fn).pack(side="left",padx=7,pady=10)
         self.dock_apps=tk.Frame(dock,bg=PANEL);self.dock_apps.pack(side="left",padx=8)
         ttk.Button(dock,text="Làm mới",command=host.refresh_apps).pack(side="right",padx=7,pady=10)
