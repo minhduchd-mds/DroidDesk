@@ -1,2 +1,7 @@
-# DroidDesk v0.13.1 Android Desktop Hotfix
-Keep APK v0.12.0 installed. Extract a NEW folder (do not mix old and new tools). Close previous Connect and its owned sessions. Start Launch-DroidDesk.command on macOS or DroidDeskConnect.exe on Windows. Select authorized USB device. Click Desktop Android (primary entry); original Android desktop appears. Open Launchpad inside Android Desktop, tap YouTube or Douyin; PC should create a separate window. Close the window and test a second app. If error, copy persistent red message in Connect; no matching PID is not proof of a successful launch. Keep Balanced, Ultra off. Native Desktop remains optional with dark icon tiles; test that route separately. Desktop stream uses one video slot, so Balanced allows two more child streams. 60 FPS profile permits only one stream; primary Desktop asks to switch to Balanced. Existing safety, GPU, Finder and lifecycle retained. No physical device test has been performed by CI. 
+# Connect v0.14.0 — Android Desktop
+1. Extract a new complete Connect ZIP; close older Connect and sessions. Keep APK v0.12 or install v0.13 for improved UI. Back up local notes before any reinstall if signatures differ.
+2. Unlock phone, approve USB debugging; choose Máy tính and AAC, Cân bằng.
+3. Click Desktop Android. Use Dock or Ứng dụng inside Android Desktop; no PC launcher.
+4. Play a YouTube video. If silent, check macOS/Windows output device and volume, unlock phone, click Kết nối lại âm thanh; try Opus if AAC fails. Read persistent audio status. Android 13+ required for both phone/PC; some apps disallow capture.
+5. Close all video windows to stop owned audio. Use Finder separately for shared files, Escape to close. 
+Test on actual hardware before claiming audio or UI fixed. Experimental Lab not default.
