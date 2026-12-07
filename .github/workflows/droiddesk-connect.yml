@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v0110
+  group: droiddesk-connect-v0120
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.11.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.11.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.11.0 Desktop Experience" --notes "Native desktop home and vector wallpapers, real-icon launchpad, session-aware dock, Finder shared-folder copy, launch placement, local activity center and control center. Android v0.12 compatible. Physical UX validation pending."
+          if gh release view connect-v0.12.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.12.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.12.0 Advanced Desktop" --notes "Owned native window focus, minimize and snap, workspace recipes, explicit Finder upload/download and local clipboard editor. Android v0.12 compatible. Physical host/device validation pending; no transparent encoder suspend or live FPS control."
