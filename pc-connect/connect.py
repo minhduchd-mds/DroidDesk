@@ -17,6 +17,7 @@ from queue import Queue
 from pathlib import Path
 from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
 from native_workspace import NativeWorkspace
+from app_catalog import fetch_catalog,app_title
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -175,7 +176,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.6 · Safe Native Desktop")
+        self.title("DroidDesk Connect 0.7 · App Launchpad")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -206,6 +207,7 @@ class Connect(tk.Tk):
         self.last_start = {}
         self.pending_children = []
         self.native_shell=None
+        self.catalog={}
         self.desktop_package=DESKTOP_PACKAGE
         self.run_tool=run
         self.status = tk.StringVar(value="Connect an authorized Android device.")
@@ -490,6 +492,7 @@ class Connect(tk.Tk):
             self.connection.set(connection_summary(states))
             if old != self.serial.get() or self.loaded_serial != self.serial.get():
                 self.packages = []
+                self.catalog={}
                 self.filter_apps()
                 self.loaded_serial = None
                 if self.serial.get():
@@ -551,34 +554,42 @@ class Connect(tk.Tk):
 
     def device_changed(self):
         self.packages = []
+        self.catalog={}
         self.loaded_serial = None
         self.filter_apps()
         self.refresh_apps()
 
     def refresh_apps(self):
-        serial = self.serial.get()
-        if not serial or not self.adb:
-            return
-        def done(items):
-            if serial != self.serial.get():
-                return
-            self.loaded_serial = serial
-            self.packages = items
-            self.filter_apps()
-            self.status.set(str(len(items)) + " installed packages. Non-launchable packages may refuse to open.")
+        serial=self.serial.get()
+        if not serial or not self.adb:return
         def work():
             try:
+                catalog=fetch_catalog(run,self.adb,serial)
+                if catalog:return sorted(catalog),catalog,None
+            except Exception as exc:
+                catalog_error=str(exc)[:200]
+            else: catalog_error="Catalog trống"
+            try:
                 items=launcher_packages(run([self.adb,"-s",serial,"shell","cmd","package","query-activities","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER"]))
-                if items: return items
-            except Exception: pass
-            return packages_from_output(run([self.adb,"-s",serial,"shell","pm","list","packages"]))
+                if items:return items,{},catalog_error
+            except Exception:pass
+            return packages_from_output(run([self.adb,"-s",serial,"shell","pm","list","packages"])),{},catalog_error
+        def done(result):
+            if serial!=self.serial.get():return
+            items,catalog,error=result
+            self.loaded_serial=serial
+            self.packages=items
+            self.catalog=catalog
+            self.filter_apps()
+            count=sum(bool(a["icon"]) for a in catalog.values())
+            self.status.set(f"{len(items)} ứng dụng · {count} icon Android thật" + (" · Cài APK v0.11 / đồng bộ lại icon" if error else ""))
         self.submit(work,done)
 
     def filter_apps(self):
         self.apps.delete(0, "end")
         q = self.search.get().lower().strip()
         for package in self.packages:
-            if q in package.lower():
+            if q in package.lower() or q in app_title(self.catalog,package).lower():
                 self.apps.insert("end", package)
         if self.native_shell is not None and self.native_shell.alive(): self.native_shell.populate()
 
