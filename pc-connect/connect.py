@@ -537,7 +537,8 @@ class Connect(tk.Tk):
                         size,fps,_=session_budget(mode,"app")
                         self.start_window((serial,package),cmd,config=(mode,size,fps))
                         if note:self.status.set(note)
-                    except ValueError as e:self.status.set(str(e))
+                    except ValueError as e:
+                        self.error_text.set(package+" · "+str(e));self.status.set(str(e))
                 else: self.status.set("Đã đạt giới hạn phiên hoặc ứng dụng đã mở.")
         if not self.busy and self.bridges:
             serials=list(self.bridges)
@@ -559,7 +560,9 @@ class Connect(tk.Tk):
                         continue
                     key=(serial,package)
                     if key in self.processes:
-                        self.status.set("Cửa sổ đã mở: "+package); continue
+                        self.status.set("Cửa sổ đã mở: "+package)
+                        if self.serial.get()==serial and not self.busy:self.window_action(key,"focus")
+                        continue
                     if any(p[:2]==key for p in self.pending_children): continue
                     if video_count(self.processes,serial)+sum(p[0]==serial for p in self.pending_children)>=PERFORMANCE[self.performance.get()]["limit"]:
                         self.status.set("Đã đạt giới hạn hiệu năng. Đóng một cửa sổ trước."); continue
@@ -1051,6 +1054,9 @@ class Connect(tk.Tk):
         self.native_shell.open_files()
 
     def open_legacy_desktop(self):
+        if self.performance.get()=="Mượt 60 FPS (thử)":
+            if not messagebox.askyesno("Desktop Android","Chế độ 60 FPS thử nghiệm chỉ cho một luồng. Chuyển sang Cân bằng để Desktop và app có thể mở đồng thời?",parent=self):return
+            self.performance.set("Cân bằng")
         self.launch_session(DESKTOP_PACKAGE,DESKTOP_SIZE)
 
     def recover_desktop(self):
