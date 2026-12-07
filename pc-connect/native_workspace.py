@@ -6,6 +6,8 @@ from datetime import datetime
 from desktop_design import BG,PANEL,FG,MUTED,ACCENT,THEMES,draw_wallpaper
 from desktop_state import LAYOUTS,dock_items,live_packages,event_add
 from finder_core import list_shared,download_shared
+from file_transfer import upload_shared
+from workspace_recipe import read_recipe,write_recipe
 from app_catalog import app_title,app_order
 from workspace_core import FOLDERS,listing_command,file_entries
 
@@ -16,6 +18,7 @@ class NativeWorkspace:
         self.pinned=[];self.events=[];self.live=[];self.device_id=host.serial.get();self.dock_sig=None
         self.view="desktop";self.theme=tk.StringVar(master=host,value="Aurora");self.only_running=tk.BooleanVar(master=host,value=False)
         self.tick_id=None;self.status_trace=None
+        self.restore_id=None;self.restore_generation=0
         self.win=tk.Toplevel(host);self.win.title("DroidDesk · Native Desktop")
         self.win.geometry(f"{min(1180,self.win.winfo_screenwidth()-50)}x{min(810,self.win.winfo_screenheight()-85)}+25+35");self.win.minsize(740,530);self.win.configure(bg=BG)
         self.win.protocol("WM_DELETE_WINDOW",self.close)
@@ -23,7 +26,7 @@ class NativeWorkspace:
         self.win.bind("<Control-f>",lambda e:self.show_launchpad())
         top=tk.Frame(self.win,bg=PANEL);top.pack(fill="x")
         tk.Label(top,text="◈ DroidDesk",bg=PANEL,fg=FG,font=("Arial",16,"bold")).pack(side="left",padx=18,pady=10)
-        for title,fn in (("Desktop",self.show_home),("Ứng dụng",self.show_launchpad),("Finder",self.open_files),("Cửa sổ",host.show_sessions),("Điều khiển",self.control_center),("Thông báo",self.notifications)):
+        for title,fn in (("Desktop",self.show_home),("Ứng dụng",self.show_launchpad),("Finder",self.open_files),("Cửa sổ",host.show_sessions),("Workspace",self.workspace_menu),("Điều khiển",self.control_center),("Thông báo",self.notifications)):
             ttk.Button(top,text=title,command=fn).pack(side="left",padx=3)
         tk.Label(top,textvariable=host.connection,bg=PANEL,fg=MUTED).pack(side="right",padx=12)
         self.canvas=tk.Frame(self.win,bg=BG);self.canvas.pack(fill="both",expand=True,padx=22,pady=16)
@@ -57,6 +60,7 @@ class NativeWorkspace:
     def show(self):self.win.deiconify();self.win.lift();self.populate()
     def close(self):
         self.request+=1
+        self.cancel_restore()
         if self.tick_id is not None:self.win.after_cancel(self.tick_id)
         if self.status_trace is not None:self.host.status.trace_remove("write",self.status_trace)
         self.win.destroy();self.host.native_shell=None
@@ -81,6 +85,7 @@ class NativeWorkspace:
         if not self.alive():return
         serial=self.host.serial.get()
         if self.device_id!=serial:
+            self.cancel_restore()
             self.device_id=serial;self.recent=[];self.pinned=[];self.live=[];self.dock_sig=None
             self.hide_panel();self.events.clear();self.populate()
         running=live_packages(self.host.processes,serial)
@@ -89,6 +94,64 @@ class NativeWorkspace:
             if self.view=="launchpad":self.populate()
             else:self.render_dock()
         self.tick_id=self.win.after(1200,self.tick)
+    def cancel_restore(self):
+        self.restore_generation+=1
+        if self.restore_id is not None:
+            try:self.win.after_cancel(self.restore_id)
+            except tk.TclError:pass
+            self.restore_id=None
+    def workspace_menu(self):
+        win=tk.Toplevel(self.win);win.title("DroidDesk · Workspace");win.geometry("490x270")
+        ttk.Label(win,text="Lưu / khôi phục Workspace",font=("Arial",18,"bold")).pack(anchor="w",padx=16,pady=12)
+        ttk.Label(win,text="Chỉ lưu danh sách app có luồng đang mở và bố trí khởi tạo; không lưu nội dung, tài khoản, dữ liệu ứng dụng hoặc quyền Force Stop.",wraplength=450).pack(padx=16,pady=8)
+        for title,fn in (("Lưu Workspace…",self.save_workspace),("Khôi phục Workspace…",self.restore_workspace),("Hủy các lượt mở còn lại",self.cancel_restore)):
+            ttk.Button(win,text=title,command=fn).pack(fill="x",padx=16,pady=4)
+    def save_workspace(self):
+        packages=live_packages(self.host.processes,self.host.serial.get())
+        if not packages:self.host.status.set("Chưa có app đang truyền.");return
+        path=filedialog.asksaveasfilename(parent=self.win,defaultextension=".json",filetypes=[("Workspace JSON","*.json")])
+        if not path:return
+        try:write_recipe(path,packages,self.host.launch_layout.get());self.host.status.set("Đã lưu Workspace cục bộ.")
+        except (OSError,ValueError) as exc:self.host.status.set(str(exc))
+    def restore_workspace(self):
+        serial=self.host.serial.get()
+        if self.host.busy or self.host.states.get(serial)!="device":
+            self.host.status.set("Kết nối điện thoại và đợi thao tác hiện tại hoàn tất.");return
+        if self.host.ultra_mode.get()!="Tắt":
+            self.host.status.set("Tắt Ultra trước khi khôi phục Workspace đa nhiệm.");return
+        path=filedialog.askopenfilename(parent=self.win,filetypes=[("Workspace JSON","*.json")])
+        if not path:return
+        try:data=read_recipe(path)
+        except (OSError,ValueError) as exc:self.host.status.set(str(exc));return
+        apps=[p for p in data["apps"] if p in self.host.packages]
+        missing=[p for p in data["apps"] if p not in self.host.packages]
+        if not apps:self.host.status.set("Không có app phù hợp; đồng bộ danh sách trước.");return
+        labels="\n".join(app_title(self.host.catalog,p) for p in apps)
+        if not messagebox.askyesno("Khôi phục Workspace",f"Mở lần lượt trên thiết bị đang chọn:\n{labels}\n\nBỏ qua {len(missing)} app không có trong danh sách. Giới hạn tài nguyên vẫn áp dụng. Không khôi phục nội dung app. Tiếp tục?",parent=self.win):return
+        self.cancel_restore();generation=self.restore_generation
+        self.host.launch_layout.set(data["layout"])
+        pending=[p for p in apps if (serial,p) not in self.host.processes]
+        import time
+        deadline=time.monotonic()+90
+        waiting=None
+        def step():
+            nonlocal waiting
+            self.restore_id=None
+            if generation!=self.restore_generation or self.host.serial.get()!=serial or self.host.states.get(serial)!="device" or self.host.exiting:return
+            if time.monotonic()>deadline:
+                self.host.status.set("Khôi phục hết thời gian; không mở thêm app.");return
+            if self.host.busy:self.restore_id=self.win.after(400,step);return
+            if waiting:
+                proc=self.host.processes.get((serial,waiting))
+                if not proc or proc[0].poll() is not None:
+                    self.host.status.set("Dừng khôi phục vì phiên trước chưa mở thành công.");return
+                waiting=None
+            if not pending:
+                self.host.status.set("Đã yêu cầu mở các app Workspace; kiểm tra hình ảnh thực tế.");return
+            waiting=pending.pop(0)
+            self.host.launch_session(waiting,self.host.native_app_resolution())
+            self.restore_id=self.win.after(2000,step)
+        step()
     def control_center(self):
         win=tk.Toplevel(self.win);win.title("DroidDesk · Control Center");win.geometry("480x390")
         ttk.Label(win,text="Control Center",font=("Arial",22,"bold")).pack(anchor="w",padx=16,pady=12)
@@ -224,6 +287,7 @@ class NativeWorkspace:
         actions=tk.Frame(self.panel,bg=PANEL);actions.pack(fill="x",padx=10,pady=3)
         ttk.Button(actions,text="Mở thư mục",command=self.enter).pack(side="left")
         ttk.Button(actions,text="Tải tệp về máy…",command=self.download).pack(side="right")
+        ttk.Button(actions,text="Gửi tệp vào Download…",command=self.upload).pack(side="right",padx=6)
         ttk.Button(actions,text="Làm mới",command=self.load).pack(side="right",padx=6)
         self.note=tk.StringVar(value="Chỉ đọc thư mục chia sẻ; không truy cập dữ liệu riêng.")
         tk.Label(self.panel,textvariable=self.note,bg=PANEL,fg=MUTED,wraplength=560).pack(padx=8,pady=(0,7))
@@ -274,4 +338,17 @@ class NativeWorkspace:
         if self.host.serial.get()!=serial or self.host.states.get(serial)!="device":return
         def work():return download_shared(self.host.run_tool,self.host.adb,serial,parts,dest,overwrite)
         def done(name):self.host.status.set("Đã lưu bản sao: "+name)
+        self.host.submit(work,done)
+
+    def upload(self):
+        serial=self.serial
+        if self.host.busy or self.host.serial.get()!=serial or self.host.states.get(serial)!="device":return
+        source=filedialog.askopenfilename(parent=self.win,title="Chọn tệp gửi vào Download trên Android")
+        if not source:return
+        if not messagebox.askyesno("Gửi bản sao",f"Gửi {Path(source).name} vào Download của điện thoại đang chọn? Tên đích sẽ có hậu tố ngẫu nhiên; không ghi đè tệp cũ.",parent=self.win):return
+        if self.host.serial.get()!=serial or self.host.states.get(serial)!="device":return
+        def work():return upload_shared(self.host.run_tool,self.host.adb,serial,source)
+        def done(name):
+            self.host.status.set("Đã gửi vào Download: "+name)
+            if self.panel is not None and self.serial==serial and self.parts==["Download"]:self.load()
         self.host.submit(work,done)
