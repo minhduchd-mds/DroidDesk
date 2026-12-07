@@ -352,7 +352,8 @@ class Connect(tk.Tk):
         count=video_count(self.processes,serial)
         audio=" + audio" if (serial,"audio-only") in self.processes else ""
         limit=1 if any(k[0]==serial for k in self.ultra_sessions) else PERFORMANCE[self.performance.get()]["limit"]
-        self.window_stats.set(f"{count}/{limit} video"+audio)
+        value=f"{count}/{limit} video"+audio
+        if self.window_stats.get()!=value:self.window_stats.set(value)
 
     def show_lifecycle(self):
         if self.lifecycle_window is not None and self.lifecycle_window.win.winfo_exists():
@@ -631,6 +632,9 @@ class Connect(tk.Tk):
             return audio_command(self.scrcpy,serial,flags,codec,buffer,duplicate)
         def done(cmd):
             if self.serial.get()==serial and self.states.get(serial)=="device" and audio_requested(self.audio_mode.get()) and video_count(self.processes,serial)>0 and not audio_state(self.audio_owners,serial):
+                if (duplicate,codec,buffer)!=(self.audio_mode.get()==AUDIO_MODES[2],self.codec.get(),int(self.audio_buffer.get())):
+                    self.audio_status.set("Cấu hình đã thay đổi · nhấn Kết nối lại âm thanh.")
+                    return
                 self.start_window(key,cmd,audio_owner=True,config=("Audio output","Không video","—"))
                 self.audio_status.set("Đã yêu cầu âm thanh PC · kiểm tra bằng phát video" if key in self.processes else "Không khởi động được âm thanh")
         self.submit(work,done,quiet=True,on_error=lambda error:self.audio_status.set("Lỗi âm thanh: "+error))

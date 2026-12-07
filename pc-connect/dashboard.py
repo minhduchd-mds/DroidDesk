@@ -24,7 +24,7 @@ class Dashboard:
         self.device_button(row,"Đồng bộ ứng dụng",host.refresh_apps).pack(side="left")
         state=ttk.Frame(device);state.pack(fill="x",pady=(7,0))
         self.connection_text=tk.StringVar(value="Đang kiểm tra thiết bị…")
-        ttk.Label(state,textvariable=self.connection_text,foreground=GREEN,font=(FONT,10)).pack(side="left")
+        self.connection_label=ttk.Label(state,textvariable=self.connection_text,foreground=GREEN,font=(FONT,10));self.connection_label.pack(side="left")
         self.catalog_text=tk.StringVar(value="Chưa đồng bộ")
         ttk.Label(state,textvariable=self.catalog_text,style="Muted.TLabel").pack(side="right")
         # Scroll only the content panels. The status footer stays visible.
@@ -66,6 +66,7 @@ class Dashboard:
             ttk.Label(fields,text=title,style="PanelMuted.TLabel").grid(row=0,column=col,sticky="w",padx=3)
             cb=ttk.Combobox(fields,textvariable=var,values=values,width=width,state="readonly")
             cb.grid(row=1,column=col,sticky="ew",padx=3,pady=(4,6))
+            if col in (1,2):cb.bind("<<ComboboxSelected>>",lambda e:host.audio_status.set("Đã đổi cấu hình âm thanh · nhấn Kết nối lại để áp dụng."))
         ttk.Checkbutton(card,text="Tắt màn hình điện thoại khi mở",variable=host.screen_off,style="Panel.TCheckbutton").pack(anchor="w")
         ttk.Checkbutton(card,text="Giữ thức khi cắm sạc",variable=host.keep_awake,style="Panel.TCheckbutton").pack(anchor="w")
         ttk.Label(card,text="Độ phân giải Desktop do cấu hình hiệu năng quyết định.",style="PanelMuted.TLabel",wraplength=470).pack(anchor="w",pady=(5,0))
@@ -138,7 +139,10 @@ class Dashboard:
         serial=h.serial.get();ready=h.states.get(serial)=="device" and bool(h.adb and h.scrcpy)
         for b in self.device_controls:b.state(["!disabled"] if ready else ["disabled"])
         a,b,c=connection_counts(h.states)
-        self.connection_text.set(f"{a} sẵn sàng  ·  {b} chờ cấp quyền  ·  {c} ngoại tuyến" if h.adb and h.scrcpy else "Thiếu công cụ ADB / scrcpy · giải nén đầy đủ ZIP")
+        state=f"{a} sẵn sàng  ·  {b} chờ cấp quyền  ·  {c} ngoại tuyến" if h.adb and h.scrcpy else "Thiếu công cụ ADB / scrcpy · giải nén đầy đủ ZIP"
+        if h.busy:state+="  ·  Đang xử lý"
+        self.connection_text.set(state)
+        self.connection_label.configure(foreground=GREEN if ready else MUTED)
         self.catalog_text.set(catalog_summary(h.packages,h.catalog) if h.loaded_serial==serial and serial else "Chưa đồng bộ ứng dụng")
         self.primary.configure(text="Về Desktop Android  ›" if (serial,h.desktop_package) in h.processes else "Mở Desktop Android  ›")
         rows=session_rows(h.processes,h.session_configs,h.catalog,serial,h.desktop_package,h.terminate_deadlines)
