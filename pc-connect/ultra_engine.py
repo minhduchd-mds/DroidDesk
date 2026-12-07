@@ -1,0 +1,29 @@
+"""Ultra release diagnostics and explicit isolated Lab validation."""
+import os,subprocess,sys
+from pathlib import Path
+APP_VERSION="0.13.0"
+LAB_VERSION="5.0.1-ddlab.2"
+def clean_engine_env(adb=None):
+    env=os.environ.copy()
+    for key in ("SCRCPY_SERVER_PATH","DROIDDESK_LAB_SUSPEND","DROIDDESK_LAB_ADAPTIVE"):
+        env.pop(key,None)
+    if adb:env["ADB"]=adb
+    return env
+def validate_lab(root,run):
+    folder=Path(root).resolve()
+    exe=folder/("scrcpy.exe" if os.name=="nt" else "scrcpy")
+    server=folder/"scrcpy-server"
+    if not exe.is_file() or not server.is_file():raise ValueError("Thiếu client/server Lab tương ứng.")
+    version=run([str(exe),"--version"])
+    if LAB_VERSION not in version.split():raise ValueError("Sai phiên bản Lab.")
+    return str(exe),str(server)
+def lab_args(exe,serial,package):
+    from workspace_core import PKG
+    if not PKG.fullmatch(package) or package=="com.droiddesk.workspace":raise ValueError("Chọn ứng dụng Android thông thường.")
+    if not serial or any(c.isspace() for c in serial):raise ValueError("Thiết bị không hợp lệ.")
+    return [exe,"--serial="+serial,"--new-display=720x1280/240","--start-app="+package,"--max-fps=30","--video-bit-rate=2M","--no-audio","--print-fps"]
+def read_log_tail(log,limit=65536):
+    # Reopen independent descriptor where possible, never move writer offset.
+    if not hasattr(os,"pread"):return None
+    n=os.fstat(log.fileno()).st_size
+    return os.pread(log.fileno(),min(n,limit),max(0,n-limit)).decode("utf-8","replace")
