@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.5.0 — Performance (experimental)
+# DroidDesk Connect 0.6.0 — Safe Native Desktop (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## Native desktop
+Open Native Desktop for PC-rendered shell, bounded read-only Files pane and separate app windows. Escape closes Files. See [Batch notes](../docs/BATCH-01-SAFE-DESKTOP.md). Legacy Files requires Android v0.10. 60 FPS is experimental; 4K remains planned.
 
 ## Start
 1. Download the All-in-One ZIP for your operating system and CPU. Extract the entire folder, keeping tools/ alongside the executable.
