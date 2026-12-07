@@ -1,0 +1,86 @@
+name: DroidDesk native experimental engine
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Genymobile/scrcpy
+          ref: a60891aea193d92e7e5c3942700eca63f9d19a5f
+          path: upstream
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: python3 research/stream-lab/apply.py upstream
+      - working-directory: upstream
+        run: ./gradlew -p server check assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ddlab-server
+          path: upstream/server/build/outputs/apk/release/server-release-unsigned.apk
+  native:
+    needs: server
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: x86_64
+            target: macOS-x64
+          - os: macos-15
+            arch: aarch64
+            target: macOS-arm64
+          - os: ubuntu-latest
+            arch: win64
+            target: Windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Genymobile/scrcpy
+          ref: a60891aea193d92e7e5c3942700eca63f9d19a5f
+          path: upstream
+      - run: python3 research/stream-lab/apply.py upstream
+      - if: runner.os == 'macOS'
+        run: brew install meson nasm libiconv zlib automake autoconf libtool
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt update
+          sudo apt install -y meson ninja-build nasm mingw-w64 mingw-w64-tools libz-mingw-w64-dev
+      - if: runner.os == 'macOS'
+        working-directory: upstream
+        env:
+          MACOSX_DEPLOYMENT_TARGET: '10.13'
+        run: |
+          expected="${{ matrix.arch }}"
+          if [ "$expected" = aarch64 ]; then expected=arm64; fi
+          test "$(uname -m)" = "$expected"
+          release/build_macos.sh "${{ matrix.arch }}"
+      - if: runner.os == 'Linux'
+        working-directory: upstream
+        run: release/build_windows.sh 64
+      - uses: actions/download-artifact@v4
+        with:
+          name: ddlab-server
+          path: lab-server
+      - name: Assemble matched pair, separate from stable Connect
+        shell: bash
+        run: |
+          arch="${{ matrix.arch }}"
+          if [ "$arch" = win64 ]; then dir=upstream/release/work/build-win64/dist; else dir=upstream/release/work/build-macos-$arch/dist; fi
+          test -d "$dir"
+          cp lab-server/server-release-unsigned.apk "$dir/scrcpy-server"
+          cp research/stream-lab/run_lab.py "$dir/"
+          cp docs/BATCH-09-STABILIZATION.md "$dir/README-LAB.md"
+          tar -czf "DroidDesk-Lab-${{ matrix.target }}.tar.gz" -C "$dir" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidDesk-Lab-${{ matrix.target }}
+          path: DroidDesk-Lab-${{ matrix.target }}.tar.gz
