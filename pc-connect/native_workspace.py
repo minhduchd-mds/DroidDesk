@@ -1,48 +1,117 @@
 """PC-native workspace and bounded, read-only shared file browser."""
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, filedialog, messagebox
+from pathlib import Path
+from datetime import datetime
+from desktop_design import BG,PANEL,FG,MUTED,ACCENT,THEMES,draw_wallpaper
+from desktop_state import LAYOUTS,dock_items,live_packages,event_add
+from finder_core import list_shared,download_shared
 from app_catalog import app_title,app_order
 from workspace_core import FOLDERS,listing_command,file_entries
-BG="#111c2c"; PANEL="#24354b"; FG="#e8eef7"; MUTED="#a8b9cf"
+
 class NativeWorkspace:
     def __init__(self,host):
         self.host=host;self.parts=[];self.entries={};self.request=0;self.panel=None
         self.page=0;self.images={};self.catalog_ref=None;self.items=[];self.recent=[]
+        self.pinned=[];self.events=[];self.live=[];self.device_id=host.serial.get();self.dock_sig=None
+        self.view="desktop";self.theme=tk.StringVar(master=host,value="Aurora");self.only_running=tk.BooleanVar(master=host,value=False)
+        self.tick_id=None;self.status_trace=None
         self.win=tk.Toplevel(host);self.win.title("DroidDesk · Native Desktop")
         self.win.geometry(f"{min(1180,self.win.winfo_screenwidth()-50)}x{min(810,self.win.winfo_screenheight()-85)}+25+35");self.win.minsize(740,530);self.win.configure(bg=BG)
         self.win.protocol("WM_DELETE_WINDOW",self.close)
-        self.win.bind("<Escape>",lambda e:self.hide_panel())
+        self.win.bind("<Escape>",lambda e:self.escape())
+        self.win.bind("<Control-f>",lambda e:self.show_launchpad())
         top=tk.Frame(self.win,bg=PANEL);top.pack(fill="x")
         tk.Label(top,text="◈ DroidDesk",bg=PANEL,fg=FG,font=("Arial",16,"bold")).pack(side="left",padx=18,pady=10)
-        for title,fn in (("Desktop",self.hide_panel),("Tệp",self.open_files),("Task Manager",host.show_lifecycle),("Hiệu năng",host.show_quality),("Kết nối",host.lift)):
+        for title,fn in (("Desktop",self.show_home),("Ứng dụng",self.show_launchpad),("Finder",self.open_files),("Cửa sổ",host.show_sessions),("Điều khiển",self.control_center),("Thông báo",self.notifications)):
             ttk.Button(top,text=title,command=fn).pack(side="left",padx=3)
         tk.Label(top,textvariable=host.connection,bg=PANEL,fg=MUTED).pack(side="right",padx=12)
         self.canvas=tk.Frame(self.win,bg=BG);self.canvas.pack(fill="both",expand=True,padx=22,pady=16)
-        tk.Label(self.canvas,text="Launchpad",bg=BG,fg=FG,font=("Arial",28,"bold")).pack(anchor="w")
-        tk.Label(self.canvas,text="Ứng dụng Android thật · Chạm icon để mở cửa sổ riêng",bg=BG,fg=MUTED).pack(anchor="w",pady=(4,12))
-        search=tk.Frame(self.canvas,bg=BG);search.pack(fill="x",pady=(0,12))
+        self.home=tk.Canvas(self.canvas,bg=BG,highlightthickness=0)
+        self.home.bind("<Configure>",self.paint_home)
+        self.launchpad=tk.Frame(self.canvas,bg=BG)
+        tk.Label(self.launchpad,text="Launchpad",bg=BG,fg=FG,font=("Arial",28,"bold")).pack(anchor="w")
+        tk.Label(self.launchpad,text="Ứng dụng Android thật · Chạm icon để mở cửa sổ riêng",bg=BG,fg=MUTED).pack(anchor="w",pady=(4,12))
+        search=tk.Frame(self.launchpad,bg=BG);search.pack(fill="x",pady=(0,12))
         self.query=tk.StringVar();ttk.Entry(search,textvariable=self.query).pack(side="left",fill="x",expand=True)
         ttk.Button(search,text="Đồng bộ icon",command=host.refresh_apps).pack(side="right",padx=(10,0))
-        self.grid=tk.Frame(self.canvas,bg=BG);self.grid.pack(fill="both",expand=True)
+        ttk.Checkbutton(search,text="Đang chạy",variable=self.only_running,command=self.reset_search).pack(side="right",padx=8)
+        self.grid=tk.Frame(self.launchpad,bg=BG);self.grid.pack(fill="both",expand=True)
         self.grid.bind("<Configure>",self.relayout)
         self.columns=5;self.rows=2
-        pager=tk.Frame(self.canvas,bg=BG);pager.pack(fill="x",pady=5)
+        pager=tk.Frame(self.launchpad,bg=BG);pager.pack(fill="x",pady=5)
         self.page_label=tk.StringVar()
         ttk.Button(pager,text="← Trước",command=lambda:self.change_page(-1)).pack(side="left")
         tk.Label(pager,textvariable=self.page_label,bg=BG,fg=MUTED).pack(side="left",padx=12)
         ttk.Button(pager,text="Sau →",command=lambda:self.change_page(1)).pack(side="left")
         self.query.trace_add("write",lambda *_:self.reset_search())
         dock=tk.Frame(self.win,bg=PANEL);dock.pack(fill="x",side="bottom")
-        for title,fn in (("Ứng dụng",self.hide_panel),("Tệp",self.open_files),("Task Manager",host.show_lifecycle)):
+        for title,fn in (("Desktop",self.show_home),("Ứng dụng",self.show_launchpad),("Finder",self.open_files),("Task Manager",host.show_lifecycle)):
             ttk.Button(dock,text=title,command=fn).pack(side="left",padx=7,pady=10)
         self.dock_apps=tk.Frame(dock,bg=PANEL);self.dock_apps.pack(side="left",padx=8)
         ttk.Button(dock,text="Làm mới",command=host.refresh_apps).pack(side="right",padx=7,pady=10)
         tk.Label(self.win,textvariable=host.status,bg=BG,fg=MUTED,wraplength=900).pack(fill="x",padx=15,pady=4)
-        self.populate()
+        self.status_trace=host.status.trace_add("write",self.record_status)
+        self.show_home();self.populate();self.tick()
     def alive(self):return bool(self.win.winfo_exists())
     def show(self):self.win.deiconify();self.win.lift();self.populate()
     def close(self):
-        self.request+=1;self.win.destroy();self.host.native_shell=None
+        self.request+=1
+        if self.tick_id is not None:self.win.after_cancel(self.tick_id)
+        if self.status_trace is not None:self.host.status.trace_remove("write",self.status_trace)
+        self.win.destroy();self.host.native_shell=None
+    def paint_home(self,event=None):
+        w=self.home.winfo_width();h=self.home.winfo_height()
+        draw_wallpaper(self.home,w,h,self.theme.get())
+        self.home.delete("hero")
+        if w<20 or h<20:return
+        self.home.create_text(32,36,anchor="nw",text="DroidDesk",fill=FG,font=("Arial",34,"bold"),tags="hero")
+        self.home.create_text(34,91,anchor="nw",text="ANDROID  /  NATIVE WORKSPACE",fill=MUTED,font=("Arial",11,"bold"),tags="hero")
+        self.home.create_text(34,126,anchor="nw",text="Mở ứng dụng từ Launchpad hoặc Dock bên dưới.",fill=FG,font=("Arial",13),tags="hero")
+    def show_home(self):
+        self.hide_panel();self.view="desktop";self.launchpad.pack_forget();self.home.pack(fill="both",expand=True)
+    def show_launchpad(self):
+        self.hide_panel();self.view="launchpad";self.home.pack_forget();self.launchpad.pack(fill="both",expand=True);self.populate()
+    def escape(self):
+        if self.panel is not None:self.hide_panel()
+        elif self.view!="desktop":self.show_home()
+    def record_status(self,*_):
+        event_add(self.events,self.host.status.get(),datetime.now().strftime("%H:%M:%S"))
+    def tick(self):
+        if not self.alive():return
+        serial=self.host.serial.get()
+        if self.device_id!=serial:
+            self.device_id=serial;self.recent=[];self.pinned=[];self.live=[];self.dock_sig=None
+            self.hide_panel();self.populate()
+        running=live_packages(self.host.processes,serial)
+        if running!=self.live:
+            self.live=running
+            if self.view=="launchpad":self.populate()
+            else:self.render_dock()
+        self.tick_id=self.win.after(1200,self.tick)
+    def control_center(self):
+        win=tk.Toplevel(self.win);win.title("DroidDesk · Control Center");win.geometry("480x390")
+        ttk.Label(win,text="Control Center",font=("Arial",22,"bold")).pack(anchor="w",padx=16,pady=12)
+        for label,var,values in (("Hình nền",self.theme,tuple(THEMES)),("Vị trí cửa sổ mới",self.host.launch_layout,LAYOUTS),("Hiệu năng",self.host.performance,("Tiết kiệm","Cân bằng","Chất lượng cao","Mượt 60 FPS (thử)"))):
+            row=ttk.Frame(win);row.pack(fill="x",padx=16,pady=6)
+            ttk.Label(row,text=label).pack(side="left")
+            cb=ttk.Combobox(row,textvariable=var,values=values,state="readonly",width=20);cb.pack(side="right")
+            if var is self.theme:cb.bind("<<ComboboxSelected>>",self.paint_home)
+        ttk.Label(win,text="Chỉ vị trí khởi tạo cửa sổ mới; cửa sổ đang chạy không bị di chuyển.",wraplength=440).pack(padx=16,pady=8)
+        for title,fn in (("Performance Lab",self.host.show_quality),("Task Manager",self.host.show_lifecycle),("Kết nối thiết bị",self.host.lift)):
+            ttk.Button(win,text=title,command=fn).pack(fill="x",padx=16,pady=3)
+    def notifications(self):
+        win=tk.Toplevel(self.win);win.title("DroidDesk · Hoạt động");win.geometry("680x420")
+        ttk.Label(win,text="Hoạt động DroidDesk trên máy này",font=("Arial",17,"bold")).pack(anchor="w",padx=12,pady=10)
+        body=tk.Text(win,wrap="word");body.pack(fill="both",expand=True,padx=12,pady=6)
+        def refresh():
+            body.configure(state="normal");body.delete("1.0","end")
+            for stamp,value in reversed(self.events):body.insert("end",stamp+"  "+value+"\n\n")
+            body.configure(state="disabled")
+        row=ttk.Frame(win);row.pack(fill="x",padx=12,pady=8)
+        ttk.Button(row,text="Làm mới",command=refresh).pack(side="left")
+        ttk.Button(row,text="Xóa lịch sử",command=lambda:(self.events.clear(),refresh())).pack(side="right")
+        refresh()
     def reset_search(self):
         self.page=0;self.populate()
     def relayout(self,event):
@@ -66,7 +135,7 @@ class NativeWorkspace:
         if not self.alive():return
         if self.catalog_ref is not self.host.catalog:
             self.images.clear();self.catalog_ref=self.host.catalog
-        self.items=app_order([p for p in self.host.packages if p!=self.host.desktop_package],self.host.catalog,self.query.get())
+        self.items=app_order([p for p in self.host.packages if p!=self.host.desktop_package and (not self.only_running.get() or p in self.live)],self.host.catalog,self.query.get())
         page_size=self.columns*self.rows
         pages=max(1,(len(self.items)+page_size-1)//page_size)
         self.page=min(self.page,pages-1)
@@ -77,28 +146,52 @@ class NativeWorkspace:
         for idx,pkg in enumerate(visible):
             label=app_title(self.host.catalog,pkg)
             img=self.photo(pkg)
-            text=label if img else "◇\n"+label
+            text=("● " if pkg in self.live else "")+label
+            if not img:text="◇\n"+text
             btn=tk.Button(self.grid,text=text,image=img or "",compound="top",wraplength=130,font=("Arial",11,"bold"),
                 bg=PANEL,fg=FG,activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,
                 highlightthickness=0,padx=5,pady=7,command=lambda p=pkg:self.launch(p))
             btn.grid(row=idx//self.columns,column=idx%self.columns,sticky="nsew",padx=5,pady=5)
+            btn.bind("<Button-3>",lambda e,p=pkg:self.app_menu(e,p))
+            btn.bind("<Control-Button-1>",lambda e,p=pkg:self.app_menu(e,p))
         icons=sum(bool(self.host.catalog.get(p,{}).get("icon")) for p in self.items)
         self.page_label.set(f"{self.page+1}/{pages} · {len(self.items)} ứng dụng · {icons} icon Android")
         self.render_dock()
+    def app_menu(self,event,pkg):
+        menu=tk.Menu(self.win,tearoff=False)
+        menu.add_command(label="Mở ứng dụng",command=lambda:self.launch(pkg))
+        menu.add_command(label="Bỏ ghim" if pkg in self.pinned else "Ghim vào Dock",command=lambda:self.toggle_pin(pkg))
+        if pkg in self.live:menu.add_command(label="Đóng luồng",command=lambda:self.host.request_close_stream((self.host.serial.get(),pkg),parent=self.win))
+        try:menu.tk_popup(event.x_root,event.y_root)
+        finally:menu.grab_release()
+        return "break"
+    def toggle_pin(self,pkg):
+        if pkg in self.pinned:self.pinned.remove(pkg)
+        elif len(self.pinned)<6:self.pinned.append(pkg)
+        else:self.host.status.set("Dock hỗ trợ tối đa 6 app ghim trong phiên.")
+        self.render_dock()
     def launch(self,pkg):
+        if pkg in self.live:self.host.show_sessions();return
         self.host.launch_session(pkg,self.host.native_app_resolution())
         self.recent=[pkg]+[p for p in self.recent if p!=pkg]
         self.recent=self.recent[:5]
         self.render_dock()
     def render_dock(self):
+        pkgs=dock_items(self.recent,self.pinned,self.live,self.host.packages,limit=6)
+        sig=(tuple(pkgs),tuple(self.live),id(self.host.catalog))
+        if sig==self.dock_sig:return
+        self.dock_sig=sig
         for child in self.dock_apps.winfo_children():child.destroy()
-        for pkg in self.recent:
-            if pkg not in self.host.packages:continue
-            img=self.photo(pkg,True)
-            label=app_title(self.host.catalog,pkg)
-            tk.Button(self.dock_apps,image=img or "",text=label if not img else "",bg=PANEL,fg=FG,
-                activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,
-                command=lambda p=pkg:self.launch(p)).pack(side="left",padx=5,pady=3)
+        for pkg in pkgs:
+            img=self.photo(pkg,True);label=app_title(self.host.catalog,pkg)
+            slot=tk.Frame(self.dock_apps,bg=PANEL);slot.pack(side="left",padx=3,pady=2)
+            button=tk.Button(slot,image=img or "",text="" if img else label[:10],bg=PANEL,fg=FG,activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,command=lambda p=pkg:self.launch(p))
+            button.pack()
+            button.bind("<Enter>",lambda e,b=button:b.configure(bg="#39536e"))
+            button.bind("<Leave>",lambda e,b=button:b.configure(bg=PANEL))
+            button.bind("<Button-3>",lambda e,p=pkg:self.app_menu(e,p))
+            button.bind("<Control-Button-1>",lambda e,p=pkg:self.app_menu(e,p))
+            tk.Label(slot,text="●" if pkg in self.live else " ",bg=PANEL,fg=ACCENT,font=("Arial",9)).pack()
     def hide_panel(self):
         self.request+=1
         if self.panel is not None:self.panel.destroy();self.panel=None
