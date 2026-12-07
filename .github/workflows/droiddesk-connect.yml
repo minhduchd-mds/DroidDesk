@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v060
+  group: droiddesk-connect-v070
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.6.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.6.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.6.0 Safe Native Desktop" --notes "Native host shell, bounded read-only Files pane, separate windows, legacy recovery, experimental single-stream 60 FPS. Device testing required. Android v0.10 recommended for legacy Files."
+          if gh release view connect-v0.7.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.7.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.7.0 App Launchpad" --notes "Native Launchpad with actual Android launcher labels and icons from Android v0.11 via authorized ADB, search, recent-app dock, bounded Files panel. Real device validation required. Extract entire ZIP."
