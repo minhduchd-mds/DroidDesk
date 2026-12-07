@@ -17,15 +17,19 @@ def apply(root):
                 break;
             case DeviceMessage.TYPE_CLIPBOARD:""")
     replace(root,video+"SurfaceCapture.java","    private CaptureControl captureControl;","""    private CaptureControl captureControl;
-    private java.util.function.IntConsumer labStateListener;
+    public interface LabStateListener {
+        void onState(int state);
+    }
 
-    public void setLabStateListener(java.util.function.IntConsumer listener) {
+    private LabStateListener labStateListener;
+
+    public void setLabStateListener(LabStateListener listener) {
         labStateListener = listener;
     }
 
     public void reportLabState(int state) {
         if (labStateListener != null) {
-            labStateListener.accept(state);
+            labStateListener.onState(state);
         }
     }""")
     replace(root,control+"Controller.java","        this.surfaceCapture = surfaceCapture;","""        this.surfaceCapture = surfaceCapture;
