@@ -29,7 +29,7 @@ jobs:
       - name: Build and test patched Android server
         working-directory: upstream
         run: |
-          ./gradlew -p server testReleaseUnitTest assembleRelease
+          ./gradlew -p server check assembleRelease
       - uses: actions/upload-artifact@v4
         with:
           name: EXPERIMENTAL-server-not-for-stock-client
