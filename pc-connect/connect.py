@@ -344,6 +344,8 @@ class Connect(tk.Tk):
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
+                measured=fps_summary("\n".join(details))
+                if measured:suffix+=f" · FPS log: {measured['mean']} mean / {measured['count']} samples (tail)"
                 self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
         if not self.busy and not self.exiting and self.inspect_queue:
             key,ask=self.inspect_queue.popitem()
