@@ -2,6 +2,7 @@ import unittest
 import tkinter as tk
 from dashboard_model import connection_counts, session_rows, catalog_summary
 from dashboard import Dashboard
+from connect_theme import ACCENT, BG, FG, ICON_PNG
 
 class Proc:
     def __init__(self,exit=None):self.exit=exit
@@ -26,7 +27,7 @@ class DashboardWidgetTests(unittest.TestCase):
         try:root=tk.Tk()
         except tk.TclError as e:self.skipTest("No graphical Tk display: "+str(e))
         try:
-            root.withdraw();root.geometry("1120x800")
+            root.geometry("1024x768")
             for name,value in {"serial":"A","profile":"Tablet","audio_mode":"Máy tính","codec":"aac","performance":"Cân bằng",
                                "window_stats":"0/3 video","sensor_label":"Chưa đo","audio_status":"Chưa kết nối","status":"Sẵn sàng","error_text":""}.items():
                 setattr(root,name,tk.StringVar(root,value=value))
@@ -42,7 +43,19 @@ class DashboardWidgetTests(unittest.TestCase):
                 setattr(root,name,lambda *a,n=name,**k:calls.append((n,a)))
             view=Dashboard(root,{"Tablet":"1280x800"},("Máy tính","Điện thoại"),{"Cân bằng":{}})
             root.update_idletasks()
+            self.assertEqual((BG,FG,ACCENT),("#f5faff","#14243c","#155bd7"))
+            self.assertEqual(len(ICON_PNG),8)
+            self.assertTrue(view.primary.winfo_ismapped())
+            self.assertTrue(view.audio_retry.winfo_ismapped())
+            self.assertFalse(view.advanced_body.winfo_ismapped())
+            view.advanced.invoke();root.update_idletasks()
+            self.assertTrue(view.advanced_open)
+            self.assertTrue(view.advanced_body.winfo_ismapped())
+            view.advanced.invoke();root.update_idletasks()
+            self.assertFalse(view.advanced_body.winfo_ismapped())
             self.assertFalse(view.primary.instate(["disabled"]))
+            view.audio_retry.invoke()
+            self.assertEqual(calls[-1][0],"toggle_audio_only")
             view.primary.invoke()
             self.assertEqual(calls[-1][0],"recover_desktop")
             key=("A",root.desktop_package);root.processes[key]=(Proc(),None)
@@ -51,6 +64,14 @@ class DashboardWidgetTests(unittest.TestCase):
             self.assertIn("Về Desktop",view.primary.cget("text"))
             item=view.tree.get_children()[0];view.tree.selection_set(item);view.update_selection()
             view.focus.invoke();self.assertEqual(calls[-1],("window_action",(key,"focus")))
+            view.minimize.invoke();self.assertEqual(calls[-1],("window_action",(key,"minimize")))
+            view.end.invoke();self.assertEqual(calls[-1],("request_close_stream",(key,)))
+            audio=("A","audio-only");root.processes[audio]=(Proc(),None);view.tick()
+            audio_item=next(i for i,k in view.row_keys.items() if k==audio)
+            view.tree.selection_set(audio_item);view.update_selection()
+            self.assertTrue(view.focus.instate(["disabled"]))
+            self.assertTrue(view.minimize.instate(["disabled"]))
+            self.assertFalse(view.end.instate(["disabled"]))
             root.states={};root.processes={};view.tick()
             self.assertTrue(view.primary.instate(["disabled"]))
             self.assertFalse(view.tree.get_children())
