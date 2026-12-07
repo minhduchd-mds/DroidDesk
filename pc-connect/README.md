@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.11.0 — Desktop Experience (experimental)
+# DroidDesk Connect 0.12.0 — Advanced Desktop (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## Advanced Desktop
+Dock and session list can request native focus, minimize and snap for owned scrcpy windows. macOS may ask for Accessibility/Automation permissions. Workspace saves a local app-list recipe and restores sequentially; Finder uploads only to shared Download after confirmation. Clipboard editor is local text only. See [Batch 07](../docs/BATCH-07-ADVANCED-DESKTOP.md).
 
 ## Desktop Experience
 Open Native Desktop; use Ứng dụng for Launchpad, right-click or Ctrl-click an icon to pin, and Finder for bounded shared-file navigation and explicit copies. Control Center changes wallpaper and initial placement for new app windows. Activity history is local and does not include Android notifications. See [Batch 06](../docs/BATCH-06-DESKTOP.md).
