@@ -255,7 +255,7 @@ class Connect(tk.Tk):
         self.catalog={}
         self.desktop_package=DESKTOP_PACKAGE
         self.run_tool=run
-        self.status = tk.StringVar(value="Connect an authorized Android device.")
+        self.status = tk.StringVar(value="Kết nối điện thoại Android và cấp quyền USB debugging.")
         self.dashboard=Dashboard(self,PROFILES,AUDIO_MODES,PERFORMANCE)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.after(150, self.drain)
@@ -269,7 +269,7 @@ class Connect(tk.Tk):
             return False
         self.busy = True
         if not quiet:
-            self.status.set("Working…")
+            self.status.set("Đang xử lý…")
         def worker():
             try:
                 self.results.put((done, work(), None, on_error))
@@ -737,7 +737,7 @@ class Connect(tk.Tk):
         if not self.adb or not self.scrcpy:
             self.adb, self.scrcpy = find_tools()
         if not self.adb or not self.scrcpy:
-            self.connection.set("Bundled tools missing. Extract the entire ZIP and keep tools beside Connect.")
+            self.connection.set("Thiếu ADB hoặc scrcpy. Giải nén toàn bộ ZIP.")
             return
         def done(states):
             changed = states != self.states
@@ -772,11 +772,11 @@ class Connect(tk.Tk):
                     self.refresh_apps()
             if changed or not quiet:
                 if "unauthorized" in states.values():
-                    self.status.set("Unlock phone and approve this computer's USB debugging fingerprint.")
+                    self.status.set("Mở khóa điện thoại và xác nhận quyền USB debugging.")
                 elif not items:
-                    self.status.set("No authorized phone: check data cable, USB debugging and OEM driver.")
+                    self.status.set("Chưa có thiết bị được cấp quyền. Kiểm tra cáp dữ liệu và USB debugging.")
                 else:
-                    self.status.set("Device authorized. Choose an app or Test connection.")
+                    self.status.set("Thiết bị sẵn sàng. Chọn Mở Desktop Android.")
         self.submit(lambda: device_states(run([self.adb,"devices","-l"])), done, quiet=quiet)
 
     def pair_wifi(self):
@@ -858,7 +858,7 @@ class Connect(tk.Tk):
             self.catalog=catalog
             self.filter_apps()
             count=sum(bool(a["icon"]) for a in catalog.values())
-            self.status.set(f"{len(items)} ứng dụng · {count} icon Android thật" + (" · Cài APK v0.11 / đồng bộ lại icon" if error else ""))
+            self.status.set(f"{len(items)} ứng dụng · {count} icon Android thật" + (" · Chưa đọc được catalog icon; kiểm tra APK và đồng bộ lại" if error else ""))
         self.submit(work,done)
 
     def filter_apps(self):
@@ -868,7 +868,7 @@ class Connect(tk.Tk):
     def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None, engine_env=None):
         cmd=compatible_window_args(cmd)
         if key in self.processes:
-            self.status.set("This session is already open; use its existing window.")
+            self.status.set("Phiên đã mở. Chọn Về Desktop hoặc Đưa lên trước.")
             return
         try:
             log = tempfile.TemporaryFile()
