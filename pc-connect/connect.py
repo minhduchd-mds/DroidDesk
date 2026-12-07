@@ -31,6 +31,7 @@ from host_media import decoder_args,audio_command,video_count
 from adaptive_scheduler import snapshot,admission,describe
 from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
 from ultra_report import session_report
+from launch_compat import compatible_window_args,launch_error
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -163,7 +164,7 @@ def child_command(scrcpy, serial, package, flags, screen_width, screen_height, i
     y=45+(index%4)*35
     for flag,value in (("--window-width",width),("--window-height",height),("--window-x",x),("--window-y",y)):
         if flag in flags: cmd.append(f"{flag}={value}")
-    return cmd
+    return compatible_window_args(cmd)
 
 def find_tools():
     home = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
@@ -881,6 +882,7 @@ class Connect(tk.Tk):
         if self.native_shell is not None and self.native_shell.alive(): self.native_shell.populate()
 
     def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None, engine_env=None):
+        cmd=compatible_window_args(cmd)
         if key in self.processes:
             self.status.set("This session is already open; use its existing window.")
             return
@@ -982,7 +984,7 @@ class Connect(tk.Tk):
                 cmd.extend(f"{flag}={value}" for flag,value in placement.items() if flag in flags)
             if not package and "--max-size" in flags:
                 cmd.append("--max-size="+str(max(map(int,actual_size.split("/")[0].split("x")))))
-            return cmd,flags,actual_size,actual_fps,effective,sample,note
+            return compatible_window_args(cmd),flags,actual_size,actual_fps,effective,sample,note
         def done(result):
             cmd,flags,actual_size,actual_fps,effective,sample,note=result
             if self.serial.get()!=serial or self.states.get(serial)!="device":
