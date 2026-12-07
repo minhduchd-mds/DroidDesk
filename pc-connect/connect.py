@@ -193,7 +193,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.15.0 · Android Desktop")
+        self.title("DroidDesk Connect 0.16.0 · Android Desktop")
         self.geometry(f"{min(1120,self.winfo_screenwidth()-60)}x{min(800,self.winfo_screenheight()-90)}")
         self.minsize(900, 600)
         self.configure(bg="#172333")
@@ -293,7 +293,8 @@ class Connect(tk.Tk):
             if deadline is not None and time.monotonic()>=deadline and process.poll() is None:
                 try: process.kill()
                 except OSError: pass
-                self.terminate_deadlines.pop(key,None)
+                # Keep closing state until the process has actually exited.
+                self.terminate_deadlines[key]=time.monotonic()+3
             if process.poll() is not None:
                 self.terminate_deadlines.pop(key,None)
                 elapsed=time.monotonic()-self.started_at.pop(key,time.monotonic())
@@ -361,7 +362,7 @@ class Connect(tk.Tk):
         else:self.lifecycle_window=LifecycleWindow(self)
 
     def terminate_owned(self,key,reason):
-        if key not in self.processes:return
+        if key not in self.processes or key in self.terminate_deadlines:return
         self.lifecycle.mark_close(key,reason)
         try:self.processes[key][0].terminate()
         except OSError:pass
@@ -1018,7 +1019,11 @@ class Connect(tk.Tk):
 
     def recover_desktop(self):
         key=(self.serial.get(),DESKTOP_PACKAGE)
-        if key in self.processes:self.window_action(key,"focus")
+        if key in self.terminate_deadlines:
+            self.status.set("Desktop đang đóng. Mở lại sau khi phiên kết thúc.");return
+        if key in self.processes:
+            if self.processes[key][0].poll() is None:self.window_action(key,"focus")
+            else:self.status.set("Phiên đã kết thúc; đang dọn dẹp. Chọn mở lại.")
         else:self.open_legacy_desktop()
 
     def mirror(self):
