@@ -5,7 +5,7 @@ from stream_quality import MODES,plan
 class QualityWindow:
     def __init__(self,host):
         self.host=host
-        self.win=tk.Toplevel(host);self.win.title("DroidDesk · Performance Lab");self.win.geometry("790x690")
+        self.win=tk.Toplevel(host);self.win.title("DroidDesk · Performance Lab");self.win.geometry("790x790")
         ttk.Label(self.win,text="Performance Lab · 60 FPS / 4K",font=("Arial",18,"bold")).pack(anchor="w",padx=15,pady=12)
         ttk.Label(self.win,text="Chế độ thử nghiệm dành cho một app trên Native Desktop. Cần APK v0.12 và báo cáo encoder. Không bảo đảm FPS thực tế.",wraplength=680).pack(anchor="w",padx=15)
         form=ttk.Frame(self.win);form.pack(fill="x",padx=15,pady=10)
@@ -23,6 +23,13 @@ class QualityWindow:
         ttk.Button(row,text="Đọc năng lực encoder",command=host.probe_caps).pack(side="left")
         ttk.Button(row,text="Đọc FPS phiên đang chạy",command=host.show_fps).pack(side="left",padx=6)
         ttk.Button(row,text="Đo nhiệt / RAM",command=host.measure_resources).pack(side="left",padx=6)
+        lab=ttk.LabelFrame(self.win,text="Experimental Engine · bộ Lab riêng (mặc định tắt)");lab.pack(fill="x",padx=15,pady=5)
+        ttk.Checkbutton(lab,text="Smart Suspend thử nghiệm",variable=host.lab_suspend).pack(anchor="w")
+        ttk.Checkbutton(lab,text="Adaptive FPS thử nghiệm",variable=host.lab_adaptive).pack(anchor="w")
+        actions=ttk.Frame(lab);actions.pack(fill="x")
+        ttk.Button(actions,text="Chọn thư mục Lab",command=host.choose_lab).pack(side="left",padx=3)
+        ttk.Button(actions,text="Chạy một app Lab",command=host.launch_lab).pack(side="left",padx=3)
+        ttk.Button(actions,text="Xuất báo cáo Ultra",command=host.export_ultra_report).pack(side="left",padx=3)
         self.report=tk.Text(self.win,wrap="word",height=12);self.report.pack(fill="both",expand=True,padx=15,pady=10)
         self.refresh()
     def refresh(self):
