@@ -1,4 +1,4 @@
-# DroidDesk Connect 0.4.0 — Multi Window (experimental)
+# DroidDesk Connect 0.5.0 — Performance (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
 
 ## Start
@@ -9,6 +9,10 @@ Portable Windows/macOS companion. Android apps run on the phone and appear in se
 5. Click Test app window to open Android Settings in an independent virtual display. Verify the window is visible, can resize and responds to keyboard/mouse. This is the physical test, not an automatic pass.
 6. Search installed package identifiers and open selected app. Repeat for other apps; Mirror phone is the fallback.
 7. Wi-Fi (Android 11+): on a trusted network, enable Wireless debugging. Click Pair Wi-Fi, enter the IP and pairing port plus six-digit code from the phone. Then click Connect Wi-Fi using the separate debugging port displayed on the main Wireless debugging screen. No legacy port 5555 exposure. Revoke access when done.
+
+## Performance profiles (v0.5)
+Default Balanced: Workspace 1280x720/120 at 15 FPS / 1 Mbps; app 540x960/180 at 30 FPS / 2 Mbps; maximum 3 total sessions per device. Saver: Workspace 960x540/120 at 12 FPS / 1 Mbps; app 480x854/160 at 20 FPS / 1 Mbps; max 3. High: Workspace 1920x1080/160 at 30 FPS / 4 Mbps; app 720x1280/240 at 45 FPS / 4 Mbps; max 4. H.264 selected; no added video buffer. FPS and bitrate are configured ceilings/targets, not measured throughput. Manual app layouts retain their orientation but are downscaled to profile budget. Changing profile does not reconfigure running scrcpy sessions: close/reopen to apply. Existing sessions are not automatically killed. Child requests are queued and spaced at least 1.2 s apart; ADB device scans slow while sessions are open; scrcpy help cached. One audio owner per device. Session manager lists configured size/FPS and closes a selected session with confirmation. Resource snapshot reads memory, CPU and thermal data on demand. No root, no changes to thermal controls or system clocks. Android v0.9 remains compatible.
+Physical QA: on same USB/Wi-Fi link, compare v0.4.1 and v0.5 with desktop alone then two apps (one playing media), same content, 5 min per stage; record actual FPS/visible stutters, CPU, thermal status, memory and audio continuity. Minimized windows still encode. True pause/resume and a single-stream compositor are future architecture work.
 
 ## Independent windows from Workspace
 Install Android v0.9 debug APK and use the Connect v0.4 "Mở Desktop DroidDesk" button. The authorized ADB connection writes an expiring session token in DroidDesk's private app directory using run-as. Desktop clicks on the scrcpy virtual display append a bounded package-launch request to that directory; Connect polls only this private mailbox. No network listener, root, global Android setting change or third-party overlay. If the PC is not active, the scrcpy desktop refuses to open a full-screen app rather than obscuring the Dock. The feature requires a debuggable APK and an Android display named scrcpy.
