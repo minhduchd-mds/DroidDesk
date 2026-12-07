@@ -6,8 +6,12 @@ def apply(root):
     private boolean suspended;
     private boolean background;
 
-    public synchronized boolean isSuspended() { return suspended; }
-    public synchronized boolean isBackground() { return background; }
+    public synchronized boolean isSuspended() {
+        return suspended;
+    }
+    public synchronized boolean isBackground() {
+        return background;
+    }
 
     public synchronized void setSuspended(boolean value) {
         if (suspended != value) {
