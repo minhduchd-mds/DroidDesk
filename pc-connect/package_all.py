@@ -59,7 +59,7 @@ def main(target):
         assert all(flag in help_text for flag in ("--new-display","--start-app","--hwdec","--no-video","--no-control","--audio-buffer","--print-fps"))
         exe = root / "dist" / ("DroidDeskConnect" + ext)
         shutil.copy2(exe, bundle / exe.name)
-        for file in ("README.md", "connect.py", "test_connect.py", "package_all.py", "workspace_core.py", "native_workspace.py", "test_workspace.py", "app_catalog.py", "test_catalog.py", "lifecycle_policy.py", "process_inspector.py", "lifecycle_state.py", "lifecycle_ui.py", "test_lifecycle.py", "stream_quality.py", "stream_metrics.py", "quality_ui.py", "test_quality.py", "host_media.py", "adaptive_scheduler.py", "test_scheduler.py"):
+        for file in ("README.md", "connect.py", "test_connect.py", "package_all.py", "workspace_core.py", "native_workspace.py", "test_workspace.py", "app_catalog.py", "test_catalog.py", "lifecycle_policy.py", "process_inspector.py", "lifecycle_state.py", "lifecycle_ui.py", "test_lifecycle.py", "stream_quality.py", "stream_metrics.py", "quality_ui.py", "test_quality.py", "host_media.py", "adaptive_scheduler.py", "test_scheduler.py", "desktop_design.py", "desktop_state.py", "finder_core.py", "test_desktop.py"):
             shutil.copy2(root / file, bundle / file)
         (bundle / "THIRD-PARTY.txt").write_text(
             "Unmodified official scrcpy distribution: " + BASE + name + "\n"
