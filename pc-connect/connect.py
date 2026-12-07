@@ -28,6 +28,7 @@ from stream_quality import MODES,fetch_caps,plan,extra_flags
 from stream_metrics import fps_summary,thermal_status
 from quality_ui import QualityWindow
 from host_media import decoder_args,audio_command,video_count
+from desktop_audio import audio_requested,audio_state,audio_api_ok
 from adaptive_scheduler import snapshot,admission,describe
 from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
 from ultra_report import session_report
@@ -230,7 +231,9 @@ class Connect(tk.Tk):
         self.search = tk.StringVar()
         self.profile = tk.StringVar(value=list(PROFILES)[0])
         self.audio_mode = tk.StringVar(value=AUDIO_MODES[0])
-        self.codec = tk.StringVar(value="opus")
+        self.codec = tk.StringVar(value="aac")
+        self.audio_pending=set()
+        self.audio_status=tk.StringVar(value="Âm thanh PC: chưa kết nối")
         self.screen_off = tk.BooleanVar(value=False)
         self.keep_awake = tk.BooleanVar(value=True)
         self.audio_owners = set()
@@ -293,7 +296,7 @@ class Connect(tk.Tk):
         ttk.Checkbutton(opts2,text="Giữ thức khi cắm sạc",variable=self.keep_awake).pack(side="left",padx=10)
         ttk.Button(opts2,text="Desktop Android",command=self.open_legacy_desktop).pack(side="right")
         safe=ttk.Frame(body); safe.pack(fill="x",pady=(2,4))
-        ttk.Button(safe,text="Native Desktop (tùy chọn)",command=self.open_desktop).pack(side="left")
+        ttk.Button(safe,text="Kết nối lại âm thanh",command=self.toggle_audio_only).pack(side="left")
         ttk.Button(safe,text="Về Desktop / thoát app kẹt",command=self.recover_desktop).pack(side="left",padx=6)
         ttk.Button(safe,text="Tệp trên điện thoại",command=self.open_native_files).pack(side="right")
         perf=ttk.Frame(body); perf.pack(fill="x",pady=(2,6))
@@ -316,6 +319,7 @@ class Connect(tk.Tk):
         ttk.Label(row,text="Mỗi điện thoại: 1 phiên thu âm / giữ thức").pack(side="left")
         ttk.Button(row, text="Open selected app", command=self.open_app).pack(side="right", padx=3)
         ttk.Button(row, text="Mirror phone", command=self.mirror).pack(side="right", padx=3)
+        ttk.Label(body,textvariable=self.audio_status,wraplength=780,foreground="#a8c7e3").pack(anchor="w",pady=3)
         ttk.Label(body, textvariable=self.error_text, foreground="#ffb6a9", wraplength=780).pack(anchor="w", pady=(8,0))
         ttk.Label(body, textvariable=self.status, wraplength=780).pack(anchor="w", pady=(6,0))
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -368,6 +372,7 @@ class Connect(tk.Tk):
                 del self.processes[key]
                 self.session_configs.pop(key,None)
                 self.audio_owners.discard(key)
+                if key[1]=="audio-only" and self.serial.get()==key[0]:self.audio_status.set("Âm thanh PC: đã dừng; dùng Kết nối lại âm thanh nếu cần")
                 self.power_owners.discard(key)
                 if key[1]==DESKTOP_PACKAGE:
                     self.bridges.pop(key[0],None)
@@ -375,6 +380,11 @@ class Connect(tk.Tk):
                 log.seek(max(0,log.seek(0,2)-16000))
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
+                if key[1]=="audio-only" and process.returncode and deadline is None:
+                    self.audio_status.set("Lỗi âm thanh: "+launch_error(details,process.returncode)+" · thử AAC / mở khóa máy")
+                if key[1]!="audio-only" and video_count(self.processes,key[0])==0 and (key[0],"audio-only") in self.processes:
+                    self.terminate_owned((key[0],"audio-only"),"exit")
+                    self.audio_pending.discard(key[0])
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
                 measured=fps_summary("\n".join(details))
                 if measured:suffix+=f" · FPS log: {measured['mean']} mean / {measured['count']} samples (tail)"
@@ -384,6 +394,13 @@ class Connect(tk.Tk):
                     self.error_text.set(key[1]+" · "+failure)
                     self.status.set(failure)
                 else:self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
+        if not self.busy and not self.exiting and self.audio_pending:
+            serial=self.serial.get()
+            self.audio_pending.intersection_update({serial})
+            if serial in self.audio_pending and (serial,"audio-only") not in self.processes:
+                self.audio_pending.discard(serial)
+                if self.states.get(serial)=="device" and audio_requested(self.audio_mode.get()) and video_count(self.processes,serial)>0:
+                    self.start_desktop_audio(serial)
         if not self.busy and not self.exiting and self.user_launches.items:
             serial=self.serial.get()
             request=self.user_launches.take(serial,self.states.get(serial)=="device")
@@ -650,27 +667,37 @@ class Connect(tk.Tk):
 
     def toggle_audio_only(self):
         serial=self.serial.get();key=(serial,"audio-only")
+        if self.exiting or self.states.get(serial)!="device":return
         if any(k[0]==serial for k in self.lab_sessions):
-            self.status.set("Đóng Lab trước khi mở Audio-only.");return
-        if self.exiting or self.busy or self.states.get(serial)!="device" or not self.scrcpy:return
+            self.audio_status.set("Đóng Lab trước khi kết nối âm thanh.");return
         if key in self.processes:
-            self.terminate_owned(key,"user");return
-        if any(k[0]==serial for k in self.audio_owners):
-            self.status.set("Đã có phiên thu âm. Đóng phiên đó trước hoặc mở các app ở chế độ Điện thoại.");return
+            self.terminate_owned(key,"user")
+        if audio_requested(self.audio_mode.get()):
+            if video_count(self.processes,serial)>0:
+                self.audio_pending.add(serial)
+                self.audio_status.set("Đang yêu cầu kết nối lại âm thanh…")
+            else:self.audio_status.set("Mở Desktop Android trước.")
+        else:
+            self.audio_pending.discard(serial)
+            self.audio_status.set("Âm thanh phát trên điện thoại.")
+
+    def start_desktop_audio(self,serial):
+        key=(serial,"audio-only")
+        if self.busy or self.exiting or self.states.get(serial)!="device" or key in self.processes:return
         duplicate=self.audio_mode.get()==AUDIO_MODES[2]
         codec=self.codec.get();buffer=int(self.audio_buffer.get())
-        if not messagebox.askyesno("Âm thanh độc lập","Thu âm thanh toàn thiết bị (không phải mic hoặc từng app), không mở video. Có thể chuyển âm thanh khỏi điện thoại. Bắt đầu?",parent=self):return
         def work():
             flags=self.flags_cache.get(self.scrcpy)
             if flags is None:
                 flags=run([self.scrcpy,"--help"]);self.flags_cache[self.scrcpy]=flags
             api=int(run([self.adb,"-s",serial,"shell","getprop","ro.build.version.sdk"]).strip())
-            if api<30 or (duplicate and api<33):raise ValueError("Âm thanh yêu cầu Android 11+, phát cả hai Android 13+.")
+            audio_api_ok(api,duplicate)
             return audio_command(self.scrcpy,serial,flags,codec,buffer,duplicate)
         def done(cmd):
-            if self.serial.get()==serial and self.states.get(serial)=="device" and not any(k[0]==serial for k in self.audio_owners):
-                self.start_window(key,cmd,audio_owner=True,config=("Audio only","Không video","—"))
-        self.submit(work,done)
+            if self.serial.get()==serial and self.states.get(serial)=="device" and audio_requested(self.audio_mode.get()) and video_count(self.processes,serial)>0 and not audio_state(self.audio_owners,serial):
+                self.start_window(key,cmd,audio_owner=True,config=("Audio output","Không video","—"))
+                self.audio_status.set("Đã yêu cầu âm thanh PC · kiểm tra bằng phát video" if key in self.processes else "Không khởi động được âm thanh")
+        self.submit(work,done,quiet=True,on_error=lambda error:self.audio_status.set("Lỗi âm thanh: "+error))
 
     def probe_caps(self):
         serial=self.serial.get()
@@ -785,6 +812,7 @@ class Connect(tk.Tk):
                 if record["state"]=="disconnected" and states.get(key[0])=="device" and key not in self.processes:
                     self.inspect_queue.setdefault(key,False)
             for serial in lost:
+                self.audio_pending.discard(serial)
                 self.sensor_samples.pop(serial,None)
                 self.encoder_caps.pop(serial,None)
                 self.lifecycle.disconnect(serial)
@@ -967,8 +995,8 @@ class Connect(tk.Tk):
             if not messagebox.askyesno("Chế độ thử nghiệm",f"{size} · {fps} FPS · {vcodec}. Android mới chỉ khai báo hỗ trợ, có thể nóng hoặc giật. Mở một app để kiểm tra?",parent=self):return
         if package: resolution=size
         mode = self.audio_mode.get()
-        audio = not test and mode != AUDIO_MODES[1] and not any(k[0]==serial for k in self.audio_owners)
-        duplicate = audio and mode == AUDIO_MODES[2]
+        audio = False
+        duplicate = False
         # Existing whole-device audio owner serves later windows without another capture.
         first = active==0
         screen_off = not test and self.screen_off.get() and first
@@ -1029,6 +1057,8 @@ class Connect(tk.Tk):
             if ultra!="Tắt" and key in self.processes:self.ultra_sessions.add(key)
             if bridge_token and key in self.processes:
                 self.bridges[serial]=(bridge_token,flags,set())
+            if not test and key in self.processes and audio_requested(mode) and not audio_state(self.audio_owners,serial):
+                self.audio_pending.add(serial)
         def failed(error):
             if self.serial.get()==serial:
                 self.launch_errors[key]=error
@@ -1076,7 +1106,7 @@ class Connect(tk.Tk):
             self.status.set("Đang có tác vụ ADB. Thử thoát lại khi hoàn tất.");return
         if self.processes and not messagebox.askyesno("Thoát DroidDesk","Đóng tất cả phiên truyền do Connect mở? Lưu dữ liệu trước. Không tự Force Stop ứng dụng.",parent=self):return
         self.exiting=True
-        self.pending_children.clear();self.user_launches.clear();self.inspect_queue.clear();self.bridges.clear()
+        self.pending_children.clear();self.audio_pending.clear();self.user_launches.clear();self.inspect_queue.clear();self.bridges.clear()
         for key in list(self.processes):self.terminate_owned(key,"exit")
         self.finish_close()
 
