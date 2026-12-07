@@ -1,5 +1,5 @@
 import unittest
-from connect import bridge_command, bridge_requests, child_command, devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary, session_options, mirror_command, DESKTOP_SIZE, DESKTOP_PACKAGE
+from connect import performance_options, session_budget, valid_resolution, PERFORMANCE, bridge_command, bridge_requests, child_command, devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary, session_options, mirror_command, DESKTOP_SIZE, DESKTOP_PACKAGE
 
 class ConnectTests(unittest.TestCase):
     def test_devices(self):
@@ -67,11 +67,25 @@ class ConnectTests(unittest.TestCase):
     def test_child_window_has_controls_and_no_audio_conflict(self):
         flags="--new-display --start-app --no-power-on --no-vd-destroy-content --window-width --window-height --window-x --window-y --max-fps"
         cmd=child_command("scrcpy","ABC","com.android.settings",flags,1920,1080,1)
-        self.assertIn("--new-display=720x1280/240",cmd)
+        self.assertIn("--new-display=540x960/180",cmd)
         self.assertIn("--window-width=400",cmd)
         self.assertIn("--no-audio",cmd)
         self.assertNotIn("--no-vd-destroy-content",cmd)
         self.assertNotIn("--window-borderless",cmd)
+
+    def test_performance_budgets(self):
+        self.assertEqual(session_budget("Cân bằng","desktop"),("1280x720/120",15,"1M"))
+        self.assertEqual(session_budget("Cân bằng","app"),("540x960/180",30,"2M"))
+        self.assertEqual(session_budget("Tiết kiệm","app"),("480x854/160",20,"1M"))
+        self.assertEqual(session_budget("Cân bằng","manual","1920x1080/240"),("960x540/120",30,"2M"))
+        self.assertEqual(PERFORMANCE["Cân bằng"]["limit"],3)
+        self.assertTrue(valid_resolution("540x960/180"))
+        self.assertFalse(valid_resolution("9999x9999/160"))
+        self.assertFalse(valid_resolution("540x960/180;cmd"))
+    def test_performance_flags(self):
+        args=performance_options("--max-fps --video-bit-rate --video-codec --video-buffer",15,"1M")
+        self.assertEqual(args,["--max-fps=15","--video-bit-rate=1M","--video-codec=h264","--video-buffer=0"])
+        self.assertEqual(performance_options("--help",15,"1M"),[])
 
 if __name__ == "__main__":
     unittest.main()
