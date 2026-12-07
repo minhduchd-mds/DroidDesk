@@ -17,6 +17,7 @@ from queue import Queue
 from pathlib import Path
 from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
 from native_workspace import NativeWorkspace
+from desktop_state import launch_geometry
 from app_catalog import fetch_catalog,app_title
 from lifecycle_state import Lifecycle
 from lifecycle_ui import LifecycleWindow
@@ -184,7 +185,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.10 · GPU & Scheduler")
+        self.title("DroidDesk Connect 0.11 · Desktop Experience")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -233,6 +234,7 @@ class Connect(tk.Tk):
         self.last_start = {}
         self.pending_children = []
         self.native_shell=None
+        self.launch_layout=tk.StringVar(value="Tự động")
         self.catalog={}
         self.desktop_package=DESKTOP_PACKAGE
         self.run_tool=run
@@ -440,7 +442,7 @@ class Connect(tk.Tk):
             for key in self.processes:
                 if key[0]!=self.serial.get(): continue
                 config=self.session_configs.get(key,("—","—","—"))
-                item=tree.insert("","end",values=(key[1],*config)); keys[item]=key
+                item=tree.insert("","end",values=(app_title(self.catalog,key[1]),*config)); keys[item]=key
         def close_selected():
             s=tree.selection()
             if not s or s[0] not in keys: return
@@ -862,7 +864,7 @@ class Connect(tk.Tk):
         adaptive=self.adaptive.get()
         abuffer=int(self.audio_buffer.get())
         bridge_token = secrets.token_hex(16) if package==DESKTOP_PACKAGE else None
-        placement=window_geometry(self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes))
+        placement=launch_geometry(self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes),self.launch_layout.get())
         def make():
             sample=snapshot(run,self.adb,serial) if adaptive else {}
             effective,note=admission(perf_mode,ultra!="Tắt",active,sample,adaptive)
