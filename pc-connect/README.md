@@ -1,12 +1,13 @@
-# DroidDesk Connect v0.14.0 — Android Desktop
+# DroidDesk Connect v0.15.0 — Control Center
 
-# Connect v0.14.0 — Android Desktop
-1. Extract a new complete Connect ZIP; close older Connect and sessions. Keep APK v0.12 or install v0.13 for improved UI. Back up local notes before any reinstall if signatures differ.
-2. Unlock phone, approve USB debugging; choose Máy tính and AAC, Cân bằng.
-3. Click Desktop Android. Use Dock or Ứng dụng inside Android Desktop; no PC launcher.
-4. Play a YouTube video. If silent, check macOS/Windows output device and volume, unlock phone, click Kết nối lại âm thanh; try Opus if AAC fails. Read persistent audio status. Android 13+ required for both phone/PC; some apps disallow capture.
-5. Close all video windows to stop owned audio. Use Finder separately for shared files, Escape to close. 
-Test on actual hardware before claiming audio or UI fixed. Experimental Lab not default.
+# DroidDesk Connect v0.15.0 — Control Center
+Extract a new complete ZIP and close the old Connect. Keep Android APK v0.13.0 (v0.12 also compatible).
+1. Start Launch-DroidDesk.command on macOS, DroidDeskConnect.exe on Windows.
+2. Unlock and authorize USB debugging. Choose the device and wait for the status to show ready.
+3. Set Cân bằng, Máy tính and AAC. Click Mở Desktop Android; launch apps from Android Dock/app drawer.
+4. Play a video; if silent check host audio output/volume and press Kết nối lại âm thanh. Apply changed audio mode/codec with that button.
+5. The session table shows real owned processes, not a second app launcher. Double-click a video row to request focus. Select a row and use Đóng phiên after saving work. FPS column is configured cap.
+6. Use Finder, Task Manager, Performance Lab and local diagnostic export as needed. Scroll content on small screens.
+Read persistent audio/error messages if anything fails. Physical audio, app launch and visual QA remain required.
 
-
-[Batch 12 technical notes](../docs/BATCH-12-ANDROID-DESKTOP.md)
+[Technical notes](../docs/BATCH-13-CONNECT-UI.md)
