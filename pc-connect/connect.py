@@ -10,6 +10,7 @@ import ipaddress
 import tempfile
 import secrets
 import shlex
+import platform
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
@@ -121,13 +122,14 @@ def child_command(scrcpy, serial, package, flags, screen_width, screen_height, i
     return cmd
 
 def find_tools():
-    home = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).parent
+    home = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
     suffix = ".exe" if os.name == "nt" else ""
     candidates = [home / "tools", home]
     def locate(name):
         for directory in candidates:
             p = directory / (name + suffix)
             if p.is_file():
+                # Prefer the bundled tool even if permissions are missing, so diagnostics can identify the real error.
                 return str(p.resolve())
         return shutil.which(name)
     return locate("adb"), locate("scrcpy")
@@ -143,7 +145,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.4 · Multi Window")
+        self.title("DroidDesk Connect 0.4.1 · USB Diagnostics")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -190,6 +192,9 @@ class Connect(tk.Tk):
         ttk.Button(actions, text="Connect Wi-Fi", command=self.connect_wifi).pack(side="left", padx=5)
         ttk.Button(actions, text="Test connection", command=self.test_connection).pack(side="left")
         ttk.Button(actions, text="Test app window", command=self.test_window).pack(side="left", padx=5)
+        diag=ttk.Frame(body); diag.pack(fill="x",pady=(6,0))
+        ttk.Button(diag,text="Chẩn đoán USB / ADB",command=self.diagnose_usb).pack(side="left")
+        ttk.Button(diag,text="Khởi động lại ADB",command=self.restart_adb).pack(side="left",padx=6)
         opts=ttk.Frame(body); opts.pack(fill="x",pady=(16,4))
         ttk.Label(opts,text="Màn hình ảo").pack(side="left")
         ttk.Combobox(opts,textvariable=self.profile,values=list(PROFILES),state="readonly",width=26).pack(side="left",padx=7)
@@ -279,6 +284,56 @@ class Connect(tk.Tk):
                     self.start_window(key,cmd)
             self.submit(work,done,quiet=True)
         self.after(900,self.poll_bridge)
+
+    def diagnose_usb(self):
+        if self.busy: return
+        adb, scrcpy = self.adb, self.scrcpy
+        def work():
+            lines = ["DroidDesk USB diagnostics", f"Host: {platform.system()} {platform.machine()} {platform.release()}"]
+            for name, path in (("ADB",adb),("scrcpy",scrcpy)):
+                lines.append(f"{name}: {path or 'not found'}")
+                if path:
+                    lines.append("Executable: "+str(os.access(path,os.X_OK)))
+            def collect(title, cmd, timeout=12):
+                lines.append("\n--- "+title+" ---")
+                try: lines.append(run(cmd,timeout=timeout).strip() or "(empty)")
+                except Exception as exc: lines.append("ERROR: "+str(exc))
+            if adb:
+                collect("ADB version",[adb,"version"])
+                collect("ADB devices",[adb,"devices","-l"])
+            if scrcpy: collect("scrcpy version",[scrcpy,"--version"])
+            if sys.platform=="darwin":
+                # USB inventory is local. No upload or automated device authorization.
+                collect("macOS USB inventory",["/usr/sbin/system_profiler","SPUSBDataType"],20)
+            elif os.name=="nt":
+                collect("Windows USB / Android devices",["powershell.exe","-NoProfile","-Command","Get-PnpDevice -PresentOnly | Where-Object { $_.Class -in 'USB','AndroidUsbDeviceClass','WPD' -or $_.FriendlyName -match 'ADB|Android|Xiaomi|Redmi' } | Format-Table Status,Class,FriendlyName -AutoSize"],20)
+            lines.append("\nIf USB hardware is visible but ADB is empty, unlock phone, enable USB debugging, reconnect and approve the fingerprint. If USB hardware is absent, try a direct data cable or another port. On macOS, no OEM ADB driver is usually required.")
+            return "\n".join(lines)
+        def done(report):
+            win=tk.Toplevel(self); win.title("Chẩn đoán USB / ADB"); win.geometry("760x500")
+            ttk.Label(win,text="Báo cáo cục bộ — có thể chứa tên thiết bị, serial hoặc đường dẫn cá nhân.",wraplength=720).pack(padx=12,pady=8)
+            body=tk.Text(win,wrap="word"); body.pack(fill="both",expand=True,padx=12,pady=4)
+            body.insert("1.0",report); body.configure(state="disabled")
+            def copy_report():
+                win.clipboard_clear(); win.clipboard_append(report)
+            ttk.Button(win,text="Sao chép báo cáo",command=copy_report).pack(pady=8)
+            self.status.set("Đã tạo báo cáo USB / ADB cục bộ.")
+        self.submit(work,done)
+
+    def restart_adb(self):
+        if self.busy or not self.adb: return
+        if self.processes:
+            self.status.set("Đóng tất cả cửa sổ Android do Connect mở trước khi khởi động lại ADB."); return
+        if not messagebox.askyesno("Khởi động lại ADB","Thao tác này có thể ngắt Android Studio hoặc các phiên ADB khác trên máy. Tiếp tục?",parent=self):
+            return
+        def work():
+            run([self.adb,"kill-server"])
+            run([self.adb,"start-server"])
+            return run([self.adb,"devices","-l"])
+        def done(output):
+            self.status.set("ADB đã khởi động lại. "+connection_summary(device_states(output)))
+            self.refresh()
+        self.submit(work,done)
 
     def auto_refresh(self):
         if not self.busy:
