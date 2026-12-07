@@ -2,6 +2,7 @@ import unittest
 import tkinter as tk
 from dashboard_model import connection_counts, session_rows, catalog_summary
 from dashboard import Dashboard
+from control_policy import action_state,selected_state,status_text
 
 class Proc:
     def __init__(self,exit=None):self.exit=exit
@@ -20,6 +21,24 @@ class DashboardModelTests(unittest.TestCase):
         self.assertEqual(session_rows(p,{},{},"","com.droiddesk.workspace",{}),[])
     def test_catalog_counts(self):
         self.assertEqual(catalog_summary(["a","b"],{"a":{"icon":"x"},"b":{"icon":None}}),"2 ứng dụng  ·  1 icon thật")
+
+class ControlPolicyTests(unittest.TestCase):
+    def test_open_and_busy(self):
+        self.assertFalse(action_state(False,False,False,False)["open"])
+        self.assertTrue(action_state(True,True,False,False)["open"])
+        self.assertFalse(action_state(True,True,True,False)["open"])
+        self.assertFalse(action_state(True,False,False,True)["open"])
+        self.assertFalse(action_state(True,True,False,False)["device"])
+    def test_selected_session(self):
+        key=("A","com.demo.app");p={key:(Proc(),None)}
+        self.assertEqual(selected_state(key,"A",p,{},False),{"focus":True,"close":True})
+        self.assertEqual(selected_state(key,"B",p,{},False),{"focus":False,"close":False})
+        self.assertEqual(selected_state(key,"A",p,{key:1},False),{"focus":False,"close":False})
+        self.assertEqual(selected_state(key,"A",p,{},True),{"focus":False,"close":True})
+        self.assertEqual(selected_state(None,"A",p,{},False),{"focus":False,"close":False})
+    def test_status_preview(self):
+        self.assertEqual(status_text("a\n b"),"a b")
+        self.assertEqual(status_text("abcdefgh",5),"abcd…")
 
 class DashboardWidgetTests(unittest.TestCase):
     def test_real_widgets_and_actions_without_adb(self):
@@ -51,7 +70,14 @@ class DashboardWidgetTests(unittest.TestCase):
             self.assertIn("Về Desktop",view.primary.cget("text"))
             item=view.tree.get_children()[0];view.tree.selection_set(item);view.update_selection()
             view.focus.invoke();self.assertEqual(calls[-1],("window_action",(key,"focus")))
-            root.states={};root.processes={};view.tick()
+            root.busy=True;view.tick()
+            self.assertTrue(view.primary.instate(["disabled"]))
+            self.assertTrue(view.focus.instate(["disabled"]))
+            self.assertFalse(view.end.instate(["disabled"]))
+            root.busy=False;root.terminate_deadlines[key]=100;view.tick()
+            self.assertTrue(view.end.instate(["disabled"]))
+            self.assertIn("Đang đóng",view.primary.cget("text"))
+            root.terminate_deadlines.clear();root.states={};root.processes={};view.tick()
             self.assertTrue(view.primary.instate(["disabled"]))
             self.assertFalse(view.tree.get_children())
         finally:
