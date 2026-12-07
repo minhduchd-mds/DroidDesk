@@ -11,16 +11,41 @@ import tempfile
 import secrets
 import shlex
 import platform
+import time
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
-RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160")
+RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
 DESKTOP_PACKAGE = "com.droiddesk.workspace"
 DESKTOP_SIZE = "1920x1080/160"
 PROFILES = {"Tablet · 1280 × 800": RESOLUTIONS[0], "Media · 1920 × 1080": RESOLUTIONS[1], "Mobile · 720 × 1280": RESOLUTIONS[2], "Desktop · 1920 × 1080": DESKTOP_SIZE}
 AUDIO_MODES = ("Máy tính", "Điện thoại", "Cả hai (Android 13+)")
+
+PERFORMANCE = {
+    "Tiết kiệm": {"desktop":("960x540/120",12,"1M"),"app":("480x854/160",20,"1M"),"limit":3},
+    "Cân bằng": {"desktop":("1280x720/120",15,"1M"),"app":("540x960/180",30,"2M"),"limit":3},
+    "Chất lượng cao": {"desktop":("1920x1080/160",30,"4M"),"app":("720x1280/240",45,"4M"),"limit":4},
+}
+
+def performance_options(flags,fps,bitrate):
+    return [f"{name}={value}" for name,value in (("--max-fps",fps),("--video-bit-rate",bitrate),("--video-codec","h264"),("--video-buffer",0)) if name in flags]
+
+def valid_resolution(resolution):
+    match=re.fullmatch(r"(\d{2,4})x(\d{2,4})/(\d{2,3})",resolution or "")
+    return bool(match and 320<=int(match[1])<=1920 and 320<=int(match[2])<=1920 and 80<=int(match[3])<=320)
+
+def session_budget(mode,role,resolution=None):
+    cfg=PERFORMANCE[mode]
+    size,fps,bitrate=cfg["desktop" if role=="desktop" else "app"]
+    if role=="manual" and resolution:
+        wh,dpi=resolution.split("/")
+        w,h=map(int,wh.split("x"))
+        rw,rh=map(int,size.split("/")[0].split("x"))
+        scale=min(1.0,max(rw,rh)/max(w,h))
+        size=f"{max(320,int(w*scale)//2*2)}x{max(320,int(h*scale)//2*2)}/{max(80,round(int(dpi)*scale))}"
+    return size,fps,bitrate
 
 def device_states(output):
     states = {}
@@ -77,7 +102,7 @@ def session_options(flags, audio=False, screen_off=False, keep_awake=False, dupl
     return args
 
 def app_command(scrcpy, serial, package, resolution, flags, audio=False, **options):
-    if not serial or not PACKAGE.fullmatch(package) or resolution not in RESOLUTIONS:
+    if not serial or not PACKAGE.fullmatch(package) or not valid_resolution(resolution):
         raise ValueError("Select an authorized device, a valid package and a supported size.")
     if not all(f in flags for f in ("--new-display", "--start-app")):
         raise ValueError("Install a current official scrcpy with virtual display support.")
@@ -109,15 +134,17 @@ def bridge_requests(text, token):
         if len(fields)==3 and fields[0]==token and re.fullmatch(r"[a-f0-9-]{36}",fields[1]) and PACKAGE.fullmatch(fields[2]) and fields[2]!=DESKTOP_PACKAGE:
             yield fields[1], fields[2]
 
-def child_command(scrcpy, serial, package, flags, screen_width, screen_height, index):
-    cmd=app_command(scrcpy,serial,package,"720x1280/240",flags,audio=False,power_on="--no-power-on" not in flags)
+def child_command(scrcpy, serial, package, flags, screen_width, screen_height, index, mode="Cân bằng"):
+    size,fps,bitrate=session_budget(mode,"app")
+    cmd=app_command(scrcpy,serial,package,size,flags,audio=False,power_on="--no-power-on" not in flags)
+    cmd.extend(performance_options(flags,fps,bitrate))
     # Closing this host window removes its own virtual display; do not move content to main phone screen.
     cmd=[x for x in cmd if x!="--no-vd-destroy-content"]
     width=max(200,min(400,screen_width//3))
     height=max(300,min(700,screen_height-120))
     x=max(0,screen_width-width-55-(index%4)*45)
     y=45+(index%4)*35
-    for flag,value in (("--window-width",width),("--window-height",height),("--window-x",x),("--window-y",y),("--max-fps",30)):
+    for flag,value in (("--window-width",width),("--window-height",height),("--window-x",x),("--window-y",y)):
         if flag in flags: cmd.append(f"{flag}={value}")
     return cmd
 
@@ -145,7 +172,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.4.1 · USB Diagnostics")
+        self.title("DroidDesk Connect 0.5 · Performance")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -169,6 +196,12 @@ class Connect(tk.Tk):
         self.power_owners = set()
         self.bridges = {}
         self.bridge_cursor = 0
+        self.performance = tk.StringVar(value="Cân bằng")
+        self.window_stats = tk.StringVar(value="0 phiên hoạt động")
+        self.session_configs = {}
+        self.flags_cache = {}
+        self.last_start = {}
+        self.pending_children = []
         self.status = tk.StringVar(value="Connect an authorized Android device.")
         style = ttk.Style(self)
         style.theme_use("clam")
@@ -205,6 +238,13 @@ class Connect(tk.Tk):
         ttk.Checkbutton(opts2,text="Tắt màn hình điện thoại khi mở",variable=self.screen_off).pack(side="left")
         ttk.Checkbutton(opts2,text="Giữ thức khi cắm sạc",variable=self.keep_awake).pack(side="left",padx=10)
         ttk.Button(opts2,text="Mở Desktop DroidDesk",command=self.open_desktop).pack(side="right")
+        perf=ttk.Frame(body); perf.pack(fill="x",pady=(2,6))
+        ttk.Label(perf,text="Hiệu năng").pack(side="left")
+        ttk.Combobox(perf,textvariable=self.performance,values=list(PERFORMANCE),state="readonly",width=18).pack(side="left",padx=6)
+        ttk.Label(perf,textvariable=self.window_stats).pack(side="left",padx=6)
+        ttk.Button(perf,text="Phiên đang chạy",command=self.show_sessions).pack(side="right")
+        ttk.Button(perf,text="Đo tài nguyên",command=self.measure_resources).pack(side="right",padx=6)
+        ttk.Label(body,text="Cấu hình áp dụng cho phiên mới; đóng/mở lại để đổi chất lượng phiên cũ.",foreground="#a8c7e3").pack(anchor="w")
         ttk.Label(body,text="Alt+O: tắt màn hình · Alt+Shift+O: bật lại · Alt+R: yêu cầu xoay",foreground="#a8c7e3").pack(anchor="w")
         ttk.Label(body, text="Tìm ứng dụng (package)").pack(anchor="w", pady=(10,4))
         ttk.Entry(body, textvariable=self.search).pack(fill="x")
@@ -249,9 +289,12 @@ class Connect(tk.Tk):
             process, log = p
             if process.poll() is not None:
                 del self.processes[key]
+                self.session_configs.pop(key,None)
                 self.audio_owners.discard(key)
                 self.power_owners.discard(key)
-                if key[1]==DESKTOP_PACKAGE: self.bridges.pop(key[0],None)
+                if key[1]==DESKTOP_PACKAGE:
+                    self.bridges.pop(key[0],None)
+                    self.pending_children=[p for p in self.pending_children if p[0]!=key[0]]
                 log.seek(0)
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
@@ -259,7 +302,69 @@ class Connect(tk.Tk):
                 self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
         self.after(150, self.drain)
 
+    def update_window_stats(self):
+        serial=self.serial.get()
+        count=sum(k[0]==serial for k in self.processes)
+        self.window_stats.set(f"{count} phiên · {PERFORMANCE[self.performance.get()]['limit']} tối đa")
+
+    def show_sessions(self):
+        win=tk.Toplevel(self); win.title("Phiên đang chạy"); win.geometry("700x350")
+        tree=ttk.Treeview(win,columns=("package","profile","size","fps"),show="headings",selectmode="browse")
+        for col,label,width in (("package","Ứng dụng",280),("profile","Hiệu năng",120),("size","Kích thước",130),("fps","FPS giới hạn",90)):
+            tree.heading(col,text=label); tree.column(col,width=width)
+        tree.pack(fill="both",expand=True,padx=12,pady=8)
+        keys={}
+        def refresh_tree():
+            tree.delete(*tree.get_children()); keys.clear()
+            for key in self.processes:
+                if key[0]!=self.serial.get(): continue
+                config=self.session_configs.get(key,("—","—","—"))
+                item=tree.insert("","end",values=(key[1],*config)); keys[item]=key
+        def close_selected():
+            s=tree.selection()
+            if not s or s[0] not in keys: return
+            key=keys[s[0]]
+            if not messagebox.askyesno("Đóng cửa sổ","Đóng phiên truyền đã chọn? Lưu dữ liệu trong app trước.",parent=win): return
+            if key in self.processes:
+                try: self.processes[key][0].terminate()
+                except OSError: pass
+            win.after(500,refresh_tree)
+        row=ttk.Frame(win); row.pack(fill="x",padx=12,pady=8)
+        ttk.Button(row,text="Làm mới",command=refresh_tree).pack(side="left")
+        ttk.Button(row,text="Đóng phiên đã chọn",command=close_selected).pack(side="right")
+        refresh_tree()
+
+    def measure_resources(self):
+        serial=self.serial.get()
+        if self.busy or not self.adb or self.states.get(serial)!="device": return
+        snapshot=[(k[1],self.session_configs.get(k)) for k in self.processes if k[0]==serial]
+        def work():
+            lines=["DroidDesk performance snapshot (read-only)",f"Sessions: {snapshot}"]
+            for title,args in (("Memory",["cat","/proc/meminfo"]),("CPU / process snapshot",["top","-b","-n","1","-m","12"]),("Thermal status",["dumpsys","thermalservice"])):
+                try: lines.extend(["",title,run([self.adb,"-s",serial,"shell",*args],timeout=8)[:6000]])
+                except Exception as exc: lines.extend([title,"Unavailable: "+str(exc)])
+            return "\n".join(lines)
+        def done(report):
+            win=tk.Toplevel(self); win.title("Hiệu năng thiết bị"); win.geometry("760x500")
+            body=tk.Text(win,wrap="word"); body.pack(fill="both",expand=True,padx=12,pady=8)
+            body.insert("1.0",report); body.configure(state="disabled")
+            ttk.Button(win,text="Sao chép",command=lambda:(win.clipboard_clear(),win.clipboard_append(report))).pack(pady=8)
+        self.submit(work,done)
+
     def poll_bridge(self):
+        self.update_window_stats()
+        if not self.busy and self.pending_children:
+            serial,package,flags=self.pending_children[0]
+            if serial not in self.bridges or self.states.get(serial)!="device":
+                self.pending_children.pop(0)
+            elif time.monotonic()-self.last_start.get(serial,0)>=1.2:
+                self.pending_children.pop(0)
+                mode=self.performance.get()
+                if (serial,package) not in self.processes and sum(k[0]==serial for k in self.processes)<PERFORMANCE[mode]["limit"]:
+                    cmd=child_command(self.scrcpy,serial,package,flags,self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes),mode)
+                    size,fps,_=session_budget(mode,"app")
+                    self.start_window((serial,package),cmd,config=(mode,size,fps))
+                else: self.status.set("Đã đạt giới hạn phiên hoặc ứng dụng đã mở.")
         if not self.busy and self.bridges:
             serials=list(self.bridges)
             serial=serials[self.bridge_cursor % len(serials)]
@@ -278,12 +383,12 @@ class Connect(tk.Tk):
                     key=(serial,package)
                     if key in self.processes:
                         self.status.set("Cửa sổ đã mở: "+package); continue
-                    if len([k for k in self.processes if k[0]==serial])>=4:
-                        self.status.set("Tối đa 3 cửa sổ ứng dụng cùng Workspace. Đóng một cửa sổ trước."); continue
-                    cmd=child_command(self.scrcpy,serial,package,flags,self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes))
-                    self.start_window(key,cmd)
+                    if any(p[:2]==key for p in self.pending_children): continue
+                    if sum(k[0]==serial for k in self.processes)+sum(p[0]==serial for p in self.pending_children)>=PERFORMANCE[self.performance.get()]["limit"]:
+                        self.status.set("Đã đạt giới hạn hiệu năng. Đóng một cửa sổ trước."); continue
+                    self.pending_children.append((serial,package,flags))
             self.submit(work,done,quiet=True)
-        self.after(900,self.poll_bridge)
+        self.after(1100,self.poll_bridge)
 
     def diagnose_usb(self):
         if self.busy: return
@@ -338,7 +443,7 @@ class Connect(tk.Tk):
     def auto_refresh(self):
         if not self.busy:
             self.refresh(quiet=True)
-        self.after(3000, self.auto_refresh)
+        self.after(10000 if self.processes else 3000, self.auto_refresh)
 
     def refresh(self, quiet=False):
         if not self.adb or not self.scrcpy:
@@ -442,7 +547,7 @@ class Connect(tk.Tk):
             if q in package.lower():
                 self.apps.insert("end", package)
 
-    def start_window(self, key, cmd, audio_owner=False, power_owner=False):
+    def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None):
         if key in self.processes:
             self.status.set("This session is already open; use its existing window.")
             return
@@ -454,6 +559,9 @@ class Connect(tk.Tk):
                 log.close()
                 raise
             self.processes[key] = (process, log)
+            self.last_start[key[0]]=time.monotonic()
+            self.session_configs[key]=config or ("—","—","—")
+            self.update_window_stats()
             if audio_owner: self.audio_owners.add(key)
             if power_owner: self.power_owners.add(key)
             self.status.set("Đã yêu cầu mở "+key[1]+". Kiểm tra hình ảnh và âm thanh thực tế; Alt+O / Alt+Shift+O.")
@@ -467,19 +575,26 @@ class Connect(tk.Tk):
         key=(serial,package or "phone")
         if key in self.processes:
             self.status.set("Cửa sổ này đã được mở."); return
+        perf_mode=self.performance.get()
+        if sum(k[0]==serial for k in self.processes)>=PERFORMANCE[perf_mode]["limit"]:
+            self.status.set("Đã đạt giới hạn phiên. Đóng một cửa sổ trước."); return
+        role="desktop" if package==DESKTOP_PACKAGE else "manual"
+        size,fps,bitrate=session_budget(perf_mode,role,resolution)
+        if package: resolution=size
         mode = self.audio_mode.get()
         audio = not test and mode != AUDIO_MODES[1] and not any(k[0]==serial for k in self.audio_owners)
         duplicate = audio and mode == AUDIO_MODES[2]
-        if not test and mode != AUDIO_MODES[1] and not audio:
-            if not messagebox.askyesno("Âm thanh","Một phiên khác đang thu âm thanh toàn điện thoại. Mở thêm cửa sổ không thu âm?",parent=self):
-                return
+        # Existing whole-device audio owner serves later windows without another capture.
         first = not any(k[0]==serial for k in self.processes)
         screen_off = not test and self.screen_off.get() and first
         keep_awake = not test and self.keep_awake.get() and first
         codec = self.codec.get()
         bridge_token = secrets.token_hex(16) if package==DESKTOP_PACKAGE else None
         def make():
-            flags=run([self.scrcpy,"--help"])
+            flags=self.flags_cache.get(self.scrcpy)
+            if flags is None:
+                flags=run([self.scrcpy,"--help"])
+                self.flags_cache[self.scrcpy]=flags
             sdk=run([self.adb,"-s",serial,"shell","getprop","ro.build.version.sdk"]).strip()
             api=int(sdk) if sdk.isdecimal() else 0
             if audio and api<30:
@@ -495,12 +610,15 @@ class Connect(tk.Tk):
                 run(bridge_command(self.adb,serial,bridge_token,True))
             opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
             cmd=app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
+            cmd.extend(performance_options(flags,fps,bitrate))
+            if not package and "--max-size" in flags:
+                cmd.append("--max-size="+str(max(map(int,size.split("/")[0].split("x")))))
             return cmd,flags
         def done(result):
             cmd,flags=result
             if self.serial.get()!=serial or self.states.get(serial)!="device":
                 self.status.set("Thiết bị đã thay đổi; yêu cầu mở bị hủy."); return
-            self.start_window(key,cmd,audio,keep_awake)
+            self.start_window(key,cmd,audio,keep_awake,config=(perf_mode,size,fps))
             if bridge_token and key in self.processes:
                 self.bridges[serial]=(bridge_token,flags,set())
         self.submit(make,done)
