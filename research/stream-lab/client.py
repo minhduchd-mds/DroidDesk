@@ -23,7 +23,7 @@ void
 sc_screen_handle_event(struct sc_screen *screen, const SDL_Event *event) {""")
     replace(root,p,"        case SDL_EVENT_WINDOW_RESTORED:\n            if (screen->video","""        case SDL_EVENT_WINDOW_MINIMIZED:
             ddlab_send(screen, SC_CONTROL_MSG_TYPE_DDLAB_SUSPEND, "DROIDDESK_LAB_SUSPEND");
-            return;
+            break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             ddlab_send(screen, SC_CONTROL_MSG_TYPE_DDLAB_BACKGROUND, "DROIDDESK_LAB_ADAPTIVE");
             break;

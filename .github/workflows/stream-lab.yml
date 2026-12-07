@@ -62,5 +62,7 @@ jobs:
           meson test -C build-lab --print-errorlogs
       - uses: actions/upload-artifact@v4
         with:
-          name: EXPERIMENTAL-linux-client-source-diff
-          path: upstream/build-lab/meson-logs/testlog.txt
+          name: EXPERIMENTAL-linux-client-build-and-test
+          path: |
+            upstream/build-lab/app/scrcpy
+            upstream/build-lab/meson-logs/testlog.txt
