@@ -18,6 +18,7 @@ from pathlib import Path
 from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
 from native_workspace import NativeWorkspace
 from desktop_state import launch_geometry
+from window_native import operate,target_rect
 from app_catalog import fetch_catalog,app_title
 from lifecycle_state import Lifecycle
 from lifecycle_ui import LifecycleWindow
@@ -185,7 +186,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.11 · Desktop Experience")
+        self.title("DroidDesk Connect 0.12 · Advanced Desktop")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -430,8 +431,18 @@ class Connect(tk.Tk):
             self.status.set(pkg+(" · vẫn thấy PID khớp; kiểm tra lại" if data["pids"] else " · Force Stop đã chạy; không thấy PID khớp"))
         self.submit(work,done)
 
+    def window_action(self,key,action,layout="Giữa"):
+        if self.exiting or self.busy:
+            self.status.set("Đang có tác vụ khác; thử lại.");return
+        if key[0]!=self.serial.get() or key[1]=="audio-only" or key not in self.processes:
+            self.status.set("Không có cửa sổ video phù hợp.");return
+        process=self.processes[key][0]
+        rect=target_rect(self.winfo_screenwidth(),self.winfo_screenheight(),layout) if action=="snap" else None
+        def work():return operate(process,action,rect)
+        self.submit(work,lambda result:self.status.set(result))
+
     def show_sessions(self):
-        win=tk.Toplevel(self); win.title("Phiên đang chạy"); win.geometry("700x350")
+        win=tk.Toplevel(self); win.title("Phiên đang chạy"); win.geometry("870x390")
         tree=ttk.Treeview(win,columns=("package","profile","size","fps"),show="headings",selectmode="browse")
         for col,label,width in (("package","Ứng dụng",280),("profile","Hiệu năng",120),("size","Kích thước",130),("fps","FPS giới hạn",90)):
             tree.heading(col,text=label); tree.column(col,width=width)
@@ -449,7 +460,12 @@ class Connect(tk.Tk):
             key=keys[s[0]]
             self.request_close_stream(key,parent=win)
             win.after(500,refresh_tree)
+        def selected_action(action,layout="Giữa"):
+            s=tree.selection()
+            if s and s[0] in keys:self.window_action(keys[s[0]],action,layout)
         row=ttk.Frame(win); row.pack(fill="x",padx=12,pady=8)
+        for label,action,layout in (("Đưa lên trước","focus","Giữa"),("Thu nhỏ","minimize","Giữa"),("Nửa trái","snap","Nửa trái"),("Nửa phải","snap","Nửa phải"),("Giữa","snap","Giữa")):
+            ttk.Button(row,text=label,command=lambda a=action,l=layout:selected_action(a,l)).pack(side="left",padx=2)
         ttk.Button(row,text="Làm mới",command=refresh_tree).pack(side="left")
         ttk.Button(row,text="Đóng phiên đã chọn",command=close_selected).pack(side="right")
         refresh_tree()
@@ -830,7 +846,7 @@ class Connect(tk.Tk):
             self.status.set("Chọn điện thoại đã cấp quyền; nếu đang quét hãy thử lại."); return
         key=(serial,package or "phone")
         if key in self.processes:
-            self.status.set("Cửa sổ này đã được mở."); return
+            self.window_action(key,"focus");return
         perf_mode=self.performance.get()
         if any(k[0]==serial for k in self.ultra_sessions):
             self.status.set("Đóng phiên Ultra trước khi mở app khác.");return
