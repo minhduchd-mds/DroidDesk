@@ -1,9 +1,8 @@
-# DroidDesk Connect v0.15.0 — Control Center
-Extract a new complete ZIP and close the old Connect. Keep Android APK v0.13.0 (v0.12 also compatible).
-1. Start Launch-DroidDesk.command on macOS, DroidDeskConnect.exe on Windows.
-2. Unlock and authorize USB debugging. Choose the device and wait for the status to show ready.
-3. Set Cân bằng, Máy tính and AAC. Click Mở Desktop Android; launch apps from Android Dock/app drawer.
-4. Play a video; if silent check host audio output/volume and press Kết nối lại âm thanh. Apply changed audio mode/codec with that button.
-5. The session table shows real owned processes, not a second app launcher. Double-click a video row to request focus. Select a row and use Đóng phiên after saving work. FPS column is configured cap.
-6. Use Finder, Task Manager, Performance Lab and local diagnostic export as needed. Scroll content on small screens.
-Read persistent audio/error messages if anything fails. Physical audio, app launch and visual QA remain required.
+# DroidDesk Connect v0.16.0
+Extract full ZIP into a new directory; close older Connect. Keep APK v0.13.0.
+- Select the authorized device, choose Cân bằng and Máy tính/AAC, click Mở Desktop Android.
+- Main action remains at the top; use Android Dock/app drawer to open apps. No PC Launcher.
+- Tổng quan has display/audio and resource settings and owned-session list. Công cụ & Chẩn đoán has Wi-Fi, ADB, encoder and Performance Lab.
+- For audio changes or silent playback use Kết nối lại âm thanh. Check host volume/output, unlock phone. Read Chi tiết trạng thái and copy the message if needed.
+- Select session to focus or confirm close. Closing is not Force Stop. Save work first; no repeated close while ending.
+- Scroll if needed, narrow view stacks settings. Physical QA remains required.
