@@ -344,6 +344,7 @@ class Connect(tk.Tk):
         if not self.busy and not self.exiting and self.inspect_queue:
             key,ask=self.inspect_queue.popitem()
             if key not in self.processes and self.states.get(key[0])=="device": self.inspect_lifecycle(key,ask=ask)
+        self.update_window_stats()
         self.after(150, self.drain)
 
     def update_window_stats(self):
@@ -763,7 +764,9 @@ class Connect(tk.Tk):
                 self.serial.set(items[0] if len(items)==1 else "")
             self.connection.set(connection_summary(states))
             self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
-            if old != self.serial.get() or self.loaded_serial != self.serial.get():
+            if old != self.serial.get():
+                self.device_changed()
+            elif self.loaded_serial != self.serial.get():
                 self.packages = []
                 self.catalog={}
                 self.filter_apps()
@@ -833,6 +836,7 @@ class Connect(tk.Tk):
         self.catalog={}
         self.loaded_serial = None
         self.filter_apps()
+        self.update_window_stats()
         self.refresh_apps()
 
     def refresh_apps(self):
