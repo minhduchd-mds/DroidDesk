@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.6.0 — Safe Native Desktop (experimental)
+# DroidDesk Connect 0.7.0 — App Launchpad (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## Real application icons
+Install Android v0.11 debug APK and authorize ADB, then open Native Desktop and click Đồng bộ icon. Android renders the actual launcher icon and label; cached in memory per selected device. If catalog unavailable, package names and neutral placeholders remain. Search by label or package. See [Batch 02](../docs/BATCH-02-APP-LAUNCHPAD.md).
 
 ## Native desktop
 Open Native Desktop for PC-rendered shell, bounded read-only Files pane and separate app windows. Escape closes Files. See [Batch notes](../docs/BATCH-01-SAFE-DESKTOP.md). Legacy Files requires Android v0.10. 60 FPS is experimental; 4K remains planned.
