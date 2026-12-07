@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v080
+  group: droiddesk-connect-v090
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.8.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.8.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.8.0 Smart Lifecycle" --notes "Smart Lifecycle Task Manager, opt-in confirmed Force Stop for eligible third-party media apps, PSS snapshots, owned stream cleanup and reconnect inspection. Smart Suspend remains research. Compatible with Android v0.11. Physical testing required."
+          if gh release view connect-v0.9.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.9.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.9.0 Performance Lab" --notes "Capability-gated experimental single-stream 720p60/1080p60/1440p60/4K30/4K60; H264/H265, buffer controls, reported FPS. APK v0.12 required for Ultra probe. Lifecycle preserved. No certified 4K, GPU decode or encoder suspension yet."
