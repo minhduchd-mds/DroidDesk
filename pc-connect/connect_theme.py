@@ -18,12 +18,12 @@ def configure_theme(root):
     style.configure("PanelMuted.TLabel",background=PANEL,foreground=MUTED,font=(FONT,10))
     style.configure("Muted.TLabel",background=BG,foreground=MUTED,font=(FONT,10))
     style.configure("Error.TLabel",background=BG,foreground=RED,font=(FONT,11))
-    style.configure("TButton",padding=(12,8),background=SURFACE,foreground=FG,bordercolor=BORDER,
+    style.configure("TButton",padding=(11,7),background=SURFACE,foreground=FG,bordercolor=BORDER,
         lightcolor=SURFACE,darkcolor=SURFACE,relief="flat",borderwidth=1,anchor="center")
     style.map("TButton",background=[("disabled",PANEL),("pressed","#244260"),("active","#294763")],
         foreground=[("disabled","#8094aa")],bordercolor=[("focus",BLUE)])
     style.configure("Primary.TButton",font=(FONT,16,"bold"),background=ACCENT,foreground="#ffffff",
-        bordercolor="#4b9aff",lightcolor=ACCENT,darkcolor=ACCENT,padding=(14,15))
+        bordercolor="#4b9aff",lightcolor=ACCENT,darkcolor=ACCENT,padding=(14,10))
     style.map("Primary.TButton",background=[("disabled","#25374b"),("pressed","#1252b5"),("active","#3388fa")],
         foreground=[("disabled","#94a7bb")],bordercolor=[("focus","#a5d1ff")])
     style.configure("TCombobox",fieldbackground=SURFACE,background=SURFACE,foreground=FG,
@@ -41,7 +41,7 @@ def configure_theme(root):
         style.configure(name,background=bg,foreground=FG,indicatorcolor=SURFACE,indicatorrelief="flat",
             indicatorbackground=SURFACE,bordercolor=BORDER,padding=(2,4))
         style.map(name,background=[("active",bg)],foreground=[("disabled",MUTED)],indicatorcolor=[("selected",ACCENT)])
-    style.configure("Treeview",background=PANEL,fieldbackground=PANEL,foreground=FG,rowheight=31,
+    style.configure("Treeview",background=PANEL,fieldbackground=PANEL,foreground=FG,rowheight=29,
         bordercolor=BORDER,lightcolor=PANEL,darkcolor=PANEL,borderwidth=0,font=(FONT,11))
     style.configure("Treeview.Heading",background=SURFACE,foreground=FG,relief="flat",
         bordercolor=BORDER,padding=(8,7),font=(FONT,10,"bold"))
@@ -49,6 +49,9 @@ def configure_theme(root):
     style.map("Treeview.Heading",background=[("active","#294763")])
     style.configure("Vertical.TScrollbar",background=SURFACE,troughcolor=PANEL,bordercolor=PANEL,
         arrowcolor=MUTED,lightcolor=SURFACE,darkcolor=SURFACE)
+    style.configure("TNotebook",background=BG,borderwidth=0)
+    style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(16,9),borderwidth=0)
+    style.map("TNotebook.Tab",background=[("selected",SURFACE),("active",BORDER)],foreground=[("selected",FG)])
     style.configure("TLabelframe",background=BG,bordercolor=BORDER)
     style.configure("TLabelframe.Label",background=BG,foreground=FG)
     return style
@@ -56,7 +59,7 @@ def panel(parent,title):
     outer=tk.Frame(parent,bg=BORDER,bd=0,highlightthickness=0)
     inner=ttk.Frame(outer,style="Panel.TFrame",padding=(14,12))
     inner.pack(fill="both",expand=True,padx=1,pady=1)
-    ttk.Label(inner,text=title,style="PanelTitle.TLabel").pack(anchor="w",pady=(0,10))
+    ttk.Label(inner,text=title,style="PanelTitle.TLabel").pack(anchor="w",pady=(0,8))
     return outer,inner
 def gradient_header(canvas,width,height):
     canvas.delete("hero")
