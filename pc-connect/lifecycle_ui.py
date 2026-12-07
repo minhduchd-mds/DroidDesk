@@ -18,6 +18,9 @@ class LifecycleWindow:
         row=ttk.Frame(self.win);row.pack(fill="x",padx=14)
         for title,fn in (("Đo RAM / tiến trình",self.inspect),("Cho phép / thu hồi",self.permission),("Đóng luồng",self.close_stream),("Dừng hoàn toàn",self.force_stop)):
             ttk.Button(row,text=title,command=fn).pack(side="left",padx=3,pady=4)
+        extra=ttk.Frame(self.win);extra.pack(fill="x",padx=14,pady=3)
+        ttk.Button(extra,text="Giải phóng video (không Force Stop)",command=self.release).pack(side="left",padx=3)
+        ttk.Button(extra,text="Mở lại cửa sổ",command=self.reopen).pack(side="left",padx=3)
         ttk.Label(self.win,text="Cảnh báo RAM: từ 400 MiB PSS (ngưỡng tham khảo, không phải CPU hay áp lực bộ nhớ). Chỉ media bên thứ ba đủ điều kiện được Force Stop; xác nhận từng lần.",wraplength=850).pack(anchor="w",padx=14,pady=5)
         ttk.Label(self.win,textvariable=host.status,wraplength=850).pack(anchor="w",padx=14,pady=6)
         self.refresh()
@@ -52,3 +55,10 @@ class LifecycleWindow:
     def force_stop(self):
         key=self.selected()
         if key:self.host.confirm_stop(key,parent=self.win)
+
+    def release(self):
+        key=self.selected()
+        if key:self.host.release_video(key,parent=self.win)
+    def reopen(self):
+        key=self.selected()
+        if key:self.host.reopen_video(key)

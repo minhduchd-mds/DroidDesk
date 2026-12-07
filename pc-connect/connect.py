@@ -363,7 +363,9 @@ class Connect(tk.Tk):
     def update_window_stats(self):
         serial=self.serial.get()
         count=video_count(self.processes,serial)
-        self.window_stats.set(f"{count} video · {PERFORMANCE[self.performance.get()]['limit']} tối đa")
+        audio=" + audio" if (serial,"audio-only") in self.processes else ""
+        limit=1 if any(k[0]==serial for k in self.ultra_sessions) else PERFORMANCE[self.performance.get()]["limit"]
+        self.window_stats.set(f"{count}/{limit} video"+audio)
 
     def show_lifecycle(self):
         if self.lifecycle_window is not None and self.lifecycle_window.win.winfo_exists():
@@ -376,6 +378,18 @@ class Connect(tk.Tk):
         try:self.processes[key][0].terminate()
         except OSError:pass
         self.terminate_deadlines[key]=time.monotonic()+3
+
+    def release_video(self,key,parent=None):
+        if key not in self.processes or key not in self.lifecycle.records:return
+        if messagebox.askyesno("Giải phóng video","Đóng luồng video và màn hình ảo, không Force Stop ứng dụng. Lưu dữ liệu trước: mở lại có thể tạo task mới, không bảo đảm giữ trạng thái. Tiếp tục?",parent=parent or self):
+            self.terminate_owned(key,"park")
+
+    def reopen_video(self,key):
+        if key[0]!=self.serial.get() or self.states.get(key[0])!="device" or key not in self.lifecycle.records or key in self.processes:
+            self.status.set("Chọn phiên đã đóng trên thiết bị đang kết nối.");return
+        if key[1] not in self.packages:
+            self.status.set("Đồng bộ danh sách ứng dụng trước khi mở lại.");return
+        self.launch_session(key[1],self.native_app_resolution())
 
     def request_close_stream(self,key,parent=None):
         if key not in self.processes:return
@@ -680,6 +694,7 @@ class Connect(tk.Tk):
             if old not in items:
                 self.serial.set(items[0] if len(items)==1 else "")
             self.connection.set(connection_summary(states))
+            self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
             if old != self.serial.get() or self.loaded_serial != self.serial.get():
                 self.packages = []
                 self.catalog={}
@@ -743,6 +758,7 @@ class Connect(tk.Tk):
         self.launch_session("com.android.settings", PROFILES[self.profile.get()], test=True)
 
     def device_changed(self):
+        self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
         self.packages = []
         self.catalog={}
         self.loaded_serial = None
