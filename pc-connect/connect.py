@@ -21,6 +21,9 @@ from app_catalog import fetch_catalog,app_title
 from lifecycle_state import Lifecycle
 from lifecycle_ui import LifecycleWindow
 from process_inspector import inspect_package,stop_package
+from stream_quality import MODES,fetch_caps,plan,extra_flags
+from stream_metrics import fps_summary,thermal_status
+from quality_ui import QualityWindow
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -41,7 +44,7 @@ def performance_options(flags,fps,bitrate):
 
 def valid_resolution(resolution):
     match=re.fullmatch(r"(\d{2,4})x(\d{2,4})/(\d{2,3})",resolution or "")
-    return bool(match and 320<=int(match[1])<=1920 and 320<=int(match[2])<=1920 and 80<=int(match[3])<=320)
+    return bool(match and 320<=int(match[1])<=3840 and 320<=int(match[2])<=3840 and int(match[1])*int(match[2])<=3840*2160 and 80<=int(match[3])<=320)
 
 def session_budget(mode,role,resolution=None):
     cfg=PERFORMANCE[mode]
@@ -179,7 +182,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.8 · Smart Lifecycle")
+        self.title("DroidDesk Connect 0.9 · Performance Lab")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -192,6 +195,14 @@ class Connect(tk.Tk):
         self.terminate_deadlines={}
         self.exiting=False
         self.lifecycle_window=None
+        self.encoder_caps={}
+        self.quality_window=None
+        self.ultra_mode=tk.StringVar(value="Tắt")
+        self.video_codec=tk.StringVar(value="h264")
+        self.ultra_orientation=tk.StringVar(value="Ngang")
+        self.video_buffer=tk.StringVar(value="0")
+        self.measure_fps=tk.BooleanVar(value=False)
+        self.ultra_sessions=set()
         self.packages = []
         self.busy = False
         self.states = {}
@@ -245,6 +256,7 @@ class Connect(tk.Tk):
         ttk.Button(diag,text="Chẩn đoán USB / ADB",command=self.diagnose_usb).pack(side="left")
         ttk.Button(diag,text="Khởi động lại ADB",command=self.restart_adb).pack(side="left",padx=6)
         ttk.Button(diag,text="Kiểm tra encoder",command=self.encoder_report).pack(side="left",padx=6)
+        ttk.Button(diag,text="Performance Lab",command=self.show_quality).pack(side="left",padx=6)
         opts=ttk.Frame(body); opts.pack(fill="x",pady=(16,4))
         ttk.Label(opts,text="Màn hình ảo").pack(side="left")
         ttk.Combobox(opts,textvariable=self.profile,values=list(PROFILES),state="readonly",width=26).pack(side="left",padx=7)
@@ -317,6 +329,7 @@ class Connect(tk.Tk):
                 self.terminate_deadlines.pop(key,None)
             if process.poll() is not None:
                 self.terminate_deadlines.pop(key,None)
+                self.ultra_sessions.discard(key)
                 connected=self.states.get(key[0])=="device" and not self.exiting
                 ask=self.lifecycle.ended(key,process.returncode,connected)
                 if connected and key in self.lifecycle.records: self.inspect_queue[key]=ask
@@ -442,7 +455,7 @@ class Connect(tk.Tk):
             elif time.monotonic()-self.last_start.get(serial,0)>=1.2:
                 self.pending_children.pop(0)
                 mode=self.performance.get()
-                if (serial,package) not in self.processes and sum(k[0]==serial for k in self.processes)<PERFORMANCE[mode]["limit"]:
+                if (serial,package) not in self.processes and not any(k[0]==serial for k in self.ultra_sessions) and sum(k[0]==serial for k in self.processes)<PERFORMANCE[mode]["limit"]:
                     cmd=child_command(self.scrcpy,serial,package,flags,self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes),mode)
                     size,fps,_=session_budget(mode,"app")
                     self.start_window((serial,package),cmd,config=(mode,size,fps))
@@ -474,6 +487,41 @@ class Connect(tk.Tk):
                     self.pending_children.append((serial,package,flags))
             self.submit(work,done,quiet=True)
         self.after(1100,self.poll_bridge)
+
+    def show_quality(self):
+        if self.quality_window is not None and self.quality_window.win.winfo_exists():
+            self.quality_window.win.lift();self.quality_window.refresh()
+        else:self.quality_window=QualityWindow(self)
+
+    def probe_caps(self):
+        serial=self.serial.get()
+        if self.busy or self.states.get(serial)!="device":return
+        if any(k[0]==serial for k in self.processes):
+            self.status.set("Đóng các luồng Android trước khi đọc năng lực.");return
+        self.encoder_caps.pop(serial,None)
+        def done(rows):
+            if self.states.get(serial)!="device":return
+            self.encoder_caps[serial]=rows
+            self.status.set(f"{len(rows)} encoder phần cứng báo cáo. Không phải benchmark.")
+            if self.quality_window is not None:self.quality_window.refresh()
+        self.submit(lambda:fetch_caps(run,self.adb,serial),done)
+
+    def show_fps(self):
+        # Read a duplicate descriptor with independent offset: do not seek the live subprocess log.
+        lines=[]
+        for key,(proc,log) in self.processes.items():
+            if key[0]!=self.serial.get():continue
+            try:
+                if hasattr(os,"pread"):
+                    size=os.fstat(log.fileno()).st_size
+                    content=os.pread(log.fileno(),min(size,65536),max(0,size-65536)).decode("utf-8","replace")
+                else:
+                    lines.append(key[1]+": đọc log FPS trực tiếp chưa hỗ trợ Windows; xem log sau phiên.")
+                    continue
+                result=fps_summary(content)
+                lines.append(key[1]+": "+str(result) if result else key[1]+": chưa có mẫu FPS.")
+            except OSError:lines.append(key[1]+": không đọc được log.")
+        messagebox.showinfo("FPS báo cáo từ scrcpy","\n".join(lines) or "Chưa có phiên.",parent=self)
 
     def encoder_report(self):
         serial=self.serial.get()
@@ -558,6 +606,7 @@ class Connect(tk.Tk):
                 if record["state"]=="disconnected" and states.get(key[0])=="device" and key not in self.processes:
                     self.inspect_queue.setdefault(key,False)
             for serial in lost:
+                self.encoder_caps.pop(serial,None)
                 self.lifecycle.disconnect(serial)
                 self.bridges.pop(serial,None)
                 self.pending_children=[p for p in self.pending_children if p[0]!=serial]
@@ -704,10 +753,23 @@ class Connect(tk.Tk):
         if key in self.processes:
             self.status.set("Cửa sổ này đã được mở."); return
         perf_mode=self.performance.get()
+        if any(k[0]==serial for k in self.ultra_sessions):
+            self.status.set("Đóng phiên Ultra trước khi mở app khác.");return
+        ultra=self.ultra_mode.get() if package and package!=DESKTOP_PACKAGE and not test else "Tắt"
+        vcodec=self.video_codec.get() if ultra!="Tắt" else "h264"
+        buffer=int(self.video_buffer.get()) if ultra!="Tắt" else 0
+        measure=self.measure_fps.get()
+        if ultra!="Tắt" and any(k[0]==serial for k in self.processes):
+            self.status.set("Ultra chỉ hỗ trợ một phiên. Đóng các cửa sổ Android trước.");return
         if sum(k[0]==serial for k in self.processes)>=PERFORMANCE[perf_mode]["limit"]:
             self.status.set("Đã đạt giới hạn phiên. Đóng một cửa sổ trước."); return
         role="desktop" if package==DESKTOP_PACKAGE else "manual"
         size,fps,bitrate=session_budget(perf_mode,role,resolution)
+        encoder=None
+        if ultra!="Tắt":
+            try:size,fps,bitrate,encoder=plan(self.encoder_caps.get(serial,[]),ultra,vcodec,self.ultra_orientation.get()=="Dọc")
+            except ValueError as e:self.status.set(str(e)+" Đọc năng lực encoder trong Performance Lab.");return
+            if not messagebox.askyesno("Chế độ thử nghiệm",f"{size} · {fps} FPS · {vcodec}. Android mới chỉ khai báo hỗ trợ, có thể nóng hoặc giật. Mở một app để kiểm tra?",parent=self):return
         if package: resolution=size
         mode = self.audio_mode.get()
         audio = not test and mode != AUDIO_MODES[1] and not any(k[0]==serial for k in self.audio_owners)
@@ -740,6 +802,12 @@ class Connect(tk.Tk):
             opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
             cmd=app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
             cmd.extend(performance_options(flags,fps,bitrate))
+            if ultra!="Tắt":
+                if not all(f in flags for f in ("--max-fps","--video-bit-rate","--video-codec","--video-encoder")):raise ValueError("scrcpy thiếu tùy chọn Ultra.")
+                cmd=[a for a in cmd if not a.startswith(("--video-codec=","--video-buffer=")) and a!="--flex-display"]
+                cmd.extend(extra_flags(flags,vcodec,buffer,encoder,measure))
+                if "--no-downsize-on-error" in flags:cmd.append("--no-downsize-on-error")
+            elif measure and "--print-fps" in flags:cmd.append("--print-fps")
             if package and package!=DESKTOP_PACKAGE:
                 cmd=[arg for arg in cmd if arg!="--no-vd-destroy-content"]
                 cmd.extend(f"{flag}={value}" for flag,value in placement.items() if flag in flags)
@@ -750,7 +818,8 @@ class Connect(tk.Tk):
             cmd,flags=result
             if self.serial.get()!=serial or self.states.get(serial)!="device":
                 self.status.set("Thiết bị đã thay đổi; yêu cầu mở bị hủy."); return
-            self.start_window(key,cmd,audio,keep_awake,config=(perf_mode,size,fps))
+            self.start_window(key,cmd,audio,keep_awake,config=(ultra if ultra!="Tắt" else perf_mode,size,fps))
+            if ultra!="Tắt" and key in self.processes:self.ultra_sessions.add(key)
             if bridge_token and key in self.processes:
                 self.bridges[serial]=(bridge_token,flags,set())
         self.submit(make,done)
