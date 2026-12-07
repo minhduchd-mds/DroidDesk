@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.8.0 — Smart Lifecycle (experimental)
+# DroidDesk Connect 0.9.0 — Performance Lab (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## Performance Lab
+Install Android v0.12, connect, close streams, open Performance Lab and read encoder capabilities. Choose codec, orientation and experimental single-stream mode. Open an app from Native Desktop; confirm the mode. Set quality to Tắt to return to Balanced. FPS samples are measured log reports, not certification. See [Batch 04](../docs/BATCH-04-PERFORMANCE.md).
 
 ## Lifecycle and Task Manager
 Open Task Manager from Connect or Native Desktop. Select a previously launched app to inspect PID/PSS, close its stream or opt in to confirmed Force Stop (eligible third-party media apps only). Disconnect and Connect exit clean local owned streams, not all Android processes. Reconnect inspection is read-only. Minimize does not suspend encoding; see [Batch 03](../docs/BATCH-03-LIFECYCLE.md).
