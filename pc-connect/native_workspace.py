@@ -161,7 +161,11 @@ class NativeWorkspace:
         menu=tk.Menu(self.win,tearoff=False)
         menu.add_command(label="Mở ứng dụng",command=lambda:self.launch(pkg))
         menu.add_command(label="Bỏ ghim" if pkg in self.pinned else "Ghim vào Dock",command=lambda:self.toggle_pin(pkg))
-        if pkg in self.live:menu.add_command(label="Đóng luồng",command=lambda:self.host.request_close_stream((self.host.serial.get(),pkg),parent=self.win))
+        if pkg in self.live:
+            key=(self.host.serial.get(),pkg)
+            for title,action,layout in (("Đưa lên trước","focus","Giữa"),("Thu nhỏ","minimize","Giữa"),("Nửa trái","snap","Nửa trái"),("Nửa phải","snap","Nửa phải")):
+                menu.add_command(label=title,command=lambda a=action,l=layout:self.host.window_action(key,a,l))
+            menu.add_command(label="Đóng luồng",command=lambda:self.host.request_close_stream(key,parent=self.win))
         try:menu.tk_popup(event.x_root,event.y_root)
         finally:menu.grab_release()
         return "break"
@@ -171,7 +175,7 @@ class NativeWorkspace:
         else:self.host.status.set("Dock hỗ trợ tối đa 6 app ghim trong phiên.")
         self.render_dock()
     def launch(self,pkg):
-        if pkg in live_packages(self.host.processes,self.host.serial.get()):self.host.show_sessions();return
+        if pkg in live_packages(self.host.processes,self.host.serial.get()):self.host.window_action((self.host.serial.get(),pkg),"focus");return
         self.host.launch_session(pkg,self.host.native_app_resolution())
         self.recent=[pkg]+[p for p in self.recent if p!=pkg]
         self.recent=self.recent[:5]
