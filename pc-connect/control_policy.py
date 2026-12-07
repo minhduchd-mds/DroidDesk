@@ -14,3 +14,6 @@ def selected_state(key,serial,processes,closing,busy):
 def status_text(text,limit=160):
     value=" ".join(str(text).split())
     return value if len(value)<=limit else value[:limit-1]+"…"
+
+def stacked_layout(width):
+    return width < 960

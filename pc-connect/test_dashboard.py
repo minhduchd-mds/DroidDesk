@@ -2,7 +2,7 @@ import unittest
 import tkinter as tk
 from dashboard_model import connection_counts, session_rows, catalog_summary
 from dashboard import Dashboard
-from control_policy import action_state,selected_state,status_text
+from control_policy import action_state,selected_state,status_text,stacked_layout
 
 class Proc:
     def __init__(self,exit=None):self.exit=exit
@@ -36,6 +36,9 @@ class ControlPolicyTests(unittest.TestCase):
         self.assertEqual(selected_state(key,"A",p,{key:1},False),{"focus":False,"close":False})
         self.assertEqual(selected_state(key,"A",p,{},True),{"focus":False,"close":True})
         self.assertEqual(selected_state(None,"A",p,{},False),{"focus":False,"close":False})
+    def test_layout_breakpoint(self):
+        self.assertTrue(stacked_layout(900))
+        self.assertFalse(stacked_layout(1000))
     def test_status_preview(self):
         self.assertEqual(status_text("a\n b"),"a b")
         self.assertEqual(status_text("abcdefgh",5),"abcd…")

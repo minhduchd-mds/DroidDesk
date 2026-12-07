@@ -3,7 +3,7 @@ import tkinter as tk
 from tkinter import ttk
 from connect_theme import BG,PANEL,SURFACE,BORDER,FG,MUTED,BLUE,GREEN,RED,FONT,configure_theme,panel,gradient_header
 from dashboard_model import connection_counts,session_rows,catalog_summary
-from control_policy import action_state,selected_state,session_alive,status_text
+from control_policy import action_state,selected_state,session_alive,status_text,stacked_layout
 
 class Dashboard:
     def __init__(self,host,profiles,audio_modes,performance):
@@ -63,6 +63,8 @@ class Dashboard:
         top.columnconfigure(0,weight=3,uniform="main");top.columnconfigure(1,weight=2,uniform="main")
         left=ttk.Frame(top);left.grid(row=0,column=0,sticky="nsew",padx=(0,6))
         right=ttk.Frame(top);right.grid(row=0,column=1,sticky="nsew",padx=(6,0))
+        self.layout_top=top;self.layout_left=left;self.layout_right=right;self.stacked=None
+        top.bind("<Configure>",lambda e:self.reflow(e.width))
         outer,card=panel(left,"Hiển thị & Âm thanh")
         outer.pack(fill="x",pady=(0,10))
         fields=ttk.Frame(card,style="Panel.TFrame");fields.pack(fill="x")
@@ -132,6 +134,22 @@ class Dashboard:
         # Bind scrolling inside static panels, but not controls with their own wheel behavior.
         self.bind_panel_scroll(content)
         self.tick()
+    def reflow(self,width):
+        if width<2:return
+        stacked=stacked_layout(width)
+        if stacked==self.stacked:return
+        self.stacked=stacked
+        top=self.layout_top
+        if stacked:
+            top.columnconfigure(0,weight=1,uniform="")
+            top.columnconfigure(1,weight=0,uniform="")
+            self.layout_left.grid_configure(row=0,column=0,padx=0)
+            self.layout_right.grid_configure(row=1,column=0,padx=0)
+        else:
+            top.columnconfigure(0,weight=3,uniform="main")
+            top.columnconfigure(1,weight=2,uniform="main")
+            self.layout_left.grid_configure(row=0,column=0,padx=(0,6))
+            self.layout_right.grid_configure(row=0,column=1,padx=(6,0))
     def bind_panel_scroll(self,widget):
         if isinstance(widget,(ttk.Frame,ttk.Label,tk.Frame)):
             widget.bind("<MouseWheel>",self.wheel)
