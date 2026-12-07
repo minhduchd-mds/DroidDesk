@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v0150
+  group: droiddesk-connect-v0160
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.15.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.15.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.15.0 Control Center" --notes "Redesigned macOS-inspired dark Connect dashboard, real session table, Android Desktop remains sole workspace, Vietnamese status and audio recovery. Unit and executable checks required. Android APK v0.13 remains compatible. Live device and visual QA pending."
+          if gh release view connect-v0.16.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.16.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.16.0 Control Center" --notes "Compact Control Center with fixed Android Desktop action, diagnostic tab, guarded session controls and readable status details. Existing Android-only workspace and official streaming engine. APK v0.13 compatible; physical device validation pending."
