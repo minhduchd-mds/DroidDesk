@@ -316,7 +316,8 @@ class Connect(tk.Tk):
         ttk.Label(row,text="Mỗi điện thoại: 1 phiên thu âm / giữ thức").pack(side="left")
         ttk.Button(row, text="Open selected app", command=self.open_app).pack(side="right", padx=3)
         ttk.Button(row, text="Mirror phone", command=self.mirror).pack(side="right", padx=3)
-        ttk.Label(body, textvariable=self.status, wraplength=780).pack(anchor="w", pady=(14,0))
+        ttk.Label(body, textvariable=self.error_text, foreground="#ffb6a9", wraplength=780).pack(anchor="w", pady=(8,0))
+        ttk.Label(body, textvariable=self.status, wraplength=780).pack(anchor="w", pady=(6,0))
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.after(150, self.drain)
         self.refresh()
@@ -324,7 +325,7 @@ class Connect(tk.Tk):
         self.after(900, self.poll_bridge)
         self.after(25000,self.monitor_resources)
 
-    def submit(self, work, done, quiet=False):
+    def submit(self, work, done, quiet=False, on_error=None):
         if self.busy or self.exiting:
             return False
         self.busy = True
@@ -332,18 +333,19 @@ class Connect(tk.Tk):
             self.status.set("Working…")
         def worker():
             try:
-                self.results.put((done, work(), None))
+                self.results.put((done, work(), None, on_error))
             except Exception as exc:
-                self.results.put((done, None, str(exc)))
+                self.results.put((done, None, str(exc), on_error))
         self.pool.submit(worker)
         return True
 
     def drain(self):
         while not self.results.empty():
-            done, value, error = self.results.get()
+            done, value, error, on_error = self.results.get()
             self.busy = False
             if error:
                 self.status.set(error)
+                if on_error:on_error(error)
             else:
                 done(value)
         for key, p in list(self.processes.items()):
@@ -376,7 +378,7 @@ class Connect(tk.Tk):
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
                 measured=fps_summary("\n".join(details))
                 if measured:suffix+=f" · FPS log: {measured['mean']} mean / {measured['count']} samples (tail)"
-                if process.returncode and elapsed<15 and connected:
+                if process.returncode and elapsed<15 and connected and deadline is None:
                     failure=launch_error(details,process.returncode)
                     self.launch_errors[key]=failure
                     self.error_text.set(key[1]+" · "+failure)
@@ -924,6 +926,8 @@ class Connect(tk.Tk):
             if power_owner: self.power_owners.add(key)
             self.status.set("Đã yêu cầu mở "+key[1]+". Kiểm tra hình ảnh và âm thanh thực tế; Alt+O / Alt+Shift+O.")
         except OSError as exc:
+            self.launch_errors[key]=str(exc)
+            self.error_text.set(key[1]+" · "+str(exc))
             self.status.set(str(exc))
 
     def launch_session(self, package=None, resolution=None, test=False):
@@ -1021,7 +1025,11 @@ class Connect(tk.Tk):
             if ultra!="Tắt" and key in self.processes:self.ultra_sessions.add(key)
             if bridge_token and key in self.processes:
                 self.bridges[serial]=(bridge_token,flags,set())
-        self.submit(make,done)
+        def failed(error):
+            if self.serial.get()==serial:
+                self.launch_errors[key]=error
+                self.error_text.set(key[1]+" · "+error)
+        self.submit(make,done,on_error=failed)
 
     def open_app(self):
         selection=self.apps.curselection()
