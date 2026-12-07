@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.9.0 — Performance Lab (experimental)
+# DroidDesk Connect 0.10.0 — GPU & Scheduler (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## GPU & adaptive scheduler
+Bundled scrcpy 5.0.1 uses GPU decode automatically when possible. Performance Lab offers auto/native/software decoder, read-only thermal/RAM admission for new streams and device-wide audio-only toggle. Task Manager offers confirmed release/reopen without Force Stop; it is not transparent suspend. See [Batch 05](../docs/BATCH-05-GPU-SCHEDULER.md). Android v0.12 remains compatible.
 
 ## Performance Lab
 Install Android v0.12, connect, close streams, open Performance Lab and read encoder capabilities. Choose codec, orientation and experimental single-stream mode. Open an app from Native Desktop; confirm the mode. Set quality to Tắt to return to Balanced. FPS samples are measured log reports, not certification. See [Batch 04](../docs/BATCH-04-PERFORMANCE.md).
