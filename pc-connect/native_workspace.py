@@ -4,6 +4,7 @@ from tkinter import ttk, filedialog, messagebox
 from pathlib import Path
 from datetime import datetime
 from desktop_design import BG,PANEL,FG,MUTED,ACCENT,THEMES,draw_wallpaper
+from launcher_widgets import icon_tile,bind_menu
 from desktop_state import LAYOUTS,dock_items,live_packages,event_add
 from finder_core import list_shared,download_shared
 from file_transfer import upload_shared
@@ -53,6 +54,7 @@ class NativeWorkspace:
             ttk.Button(dock,text=title,command=fn).pack(side="left",padx=7,pady=10)
         self.dock_apps=tk.Frame(dock,bg=PANEL);self.dock_apps.pack(side="left",padx=8)
         ttk.Button(dock,text="Làm mới",command=host.refresh_apps).pack(side="right",padx=7,pady=10)
+        tk.Label(self.win,textvariable=host.error_text,bg=BG,fg="#ffb6a9",wraplength=900).pack(fill="x",padx=15,pady=2)
         tk.Label(self.win,textvariable=host.status,bg=BG,fg=MUTED,wraplength=900).pack(fill="x",padx=15,pady=4)
         self.status_trace=host.status.trace_add("write",self.record_status)
         self.show_home();self.populate();self.tick()
@@ -230,12 +232,9 @@ class NativeWorkspace:
             img=self.photo(pkg)
             text=("● " if pkg in self.live else "")+label
             if not img:text="◇\n"+text
-            btn=tk.Button(self.grid,text=text,image=img or "",compound="top",wraplength=130,font=("Arial",11,"bold"),
-                bg=PANEL,fg=FG,activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,
-                highlightthickness=0,padx=5,pady=7,command=lambda p=pkg:self.launch(p))
+            btn=icon_tile(self.grid,label,img,lambda p=pkg:self.launch(p),running=pkg in self.live)
             btn.grid(row=idx//self.columns,column=idx%self.columns,sticky="nsew",padx=5,pady=5)
-            btn.bind("<Button-3>",lambda e,p=pkg:self.app_menu(e,p))
-            btn.bind("<Control-Button-1>",lambda e,p=pkg:self.app_menu(e,p))
+            bind_menu(btn,lambda e,p=pkg:self.app_menu(e,p))
         icons=sum(bool(self.host.catalog.get(p,{}).get("icon")) for p in self.items)
         self.page_label.set(f"{self.page+1}/{pages} · {len(self.items)} ứng dụng · {icons} icon Android")
         self.render_dock()
@@ -270,14 +269,9 @@ class NativeWorkspace:
         for child in self.dock_apps.winfo_children():child.destroy()
         for pkg in pkgs:
             img=self.photo(pkg,True);label=app_title(self.host.catalog,pkg)
-            slot=tk.Frame(self.dock_apps,bg=PANEL);slot.pack(side="left",padx=3,pady=2)
-            button=tk.Button(slot,image=img or "",text="" if img else label[:10],bg=PANEL,fg=FG,activebackground="#476d97",activeforeground=FG,relief="flat",bd=0,command=lambda p=pkg:self.launch(p))
-            button.pack()
-            button.bind("<Enter>",lambda e,b=button:b.configure(bg="#39536e"))
-            button.bind("<Leave>",lambda e,b=button:b.configure(bg=PANEL))
-            button.bind("<Button-3>",lambda e,p=pkg:self.app_menu(e,p))
-            button.bind("<Control-Button-1>",lambda e,p=pkg:self.app_menu(e,p))
-            tk.Label(slot,text="●" if pkg in self.live else " ",bg=PANEL,fg=ACCENT,font=("Arial",9)).pack()
+            tile=icon_tile(self.dock_apps,label[:12],img,lambda p=pkg:self.launch(p),small=True,running=pkg in self.live)
+            tile.pack(side="left",padx=3,pady=2)
+            bind_menu(tile,lambda e,p=pkg:self.app_menu(e,p))
     def hide_panel(self):
         self.request+=1
         if self.panel is not None:self.panel.destroy();self.panel=None
