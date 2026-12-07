@@ -1,5 +1,8 @@
-# DroidDesk Connect 0.7.0 — App Launchpad (experimental)
+# DroidDesk Connect 0.8.0 — Smart Lifecycle (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
+
+## Lifecycle and Task Manager
+Open Task Manager from Connect or Native Desktop. Select a previously launched app to inspect PID/PSS, close its stream or opt in to confirmed Force Stop (eligible third-party media apps only). Disconnect and Connect exit clean local owned streams, not all Android processes. Reconnect inspection is read-only. Minimize does not suspend encoding; see [Batch 03](../docs/BATCH-03-LIFECYCLE.md).
 
 ## Real application icons
 Install Android v0.11 debug APK and authorize ADB, then open Native Desktop and click Đồng bộ icon. Android renders the actual launcher icon and label; cached in memory per selected device. If catalog unavailable, package names and neutral placeholders remain. Search by label or package. See [Batch 02](../docs/BATCH-02-APP-LAUNCHPAD.md).
@@ -37,7 +40,7 @@ If routing fails, launch the app directly from Connect's package list. Physical 
 Official scrcpy v3.3.4 static archive, ADB and server bundled unchanged in tools/. SHA-256 checked against pinned upstream docs during CI. Original notices are preserved; see THIRD-PARTY.txt. No separate Python, scrcpy or ADB installation for portable builds. No network download at runtime, except explicitly requested ADB Wi-Fi connection. ADB server uses local defaults; approve only trusted computers.
 
 ## Limits
-App list uses package identifiers, not icons. Some non-launchable packages, secure screens, OEM policies, DRM, Android version and encoder constraints may prevent independent windows. Audio is forwarded to the computer by default for the first audio-enabled session. Closing launcher leaves scrcpy windows open. Save work before closing a virtual display. Actual USB connection, app streaming and multi-window behavior require physical phone testing. This is not an Android emulator.
+App list uses package identifiers, not icons. Some non-launchable packages, secure screens, OEM policies, DRM, Android version and encoder constraints may prevent independent windows. Audio is forwarded to the computer by default for the first audio-enabled session. Closing Connect asks to close its owned scrcpy windows; no automatic package-wide Force Stop on exit. Save work before closing a virtual display. Actual USB connection, app streaming and multi-window behavior require physical phone testing. This is not an Android emulator.
 
 ## QA
 python -m unittest discover -p 'test_*.py' -v
