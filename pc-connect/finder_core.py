@@ -1,0 +1,33 @@
+"""Read-only shared storage navigation and explicitly selected file downloads."""
+import os,shlex,tempfile
+from pathlib import Path
+from workspace_core import safe_shared_path,listing_command,file_entries
+MAX_BYTES=256*1024*1024
+def checked_remote(run,adb,serial,parts,kind):
+    path=safe_shared_path(parts)
+    if kind not in ("d","f"):raise ValueError("Invalid path type")
+    q=shlex.quote(path)
+    # No following symlinks into other folders. Canonical emulated root varies by OEM.
+    command=f"test -{kind} {q} && realpath {q}"
+    resolved=run([adb,"-s",serial,"shell",command],timeout=10).strip()
+    if resolved!=path:raise ValueError("Đường dẫn không xác minh được trong vùng chia sẻ; không truy cập liên kết.")
+    return path
+def list_shared(run,adb,serial,parts):
+    checked_remote(run,adb,serial,parts,"d")
+    return tuple(file_entries(run(listing_command(adb,serial,parts,k),timeout=15),parts) for k in ("d","f"))
+def download_shared(run,adb,serial,parts,dest,overwrite=False):
+    remote=checked_remote(run,adb,serial,parts,"f")
+    raw=run([adb,"-s",serial,"shell","stat -c %s "+shlex.quote(remote)],timeout=10).strip()
+    if not raw.isdecimal() or int(raw)>MAX_BYTES:raise ValueError("Tệp vượt 256 MiB hoặc không đọc được kích thước.")
+    target=Path(dest)
+    if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
+    fd,tmp=tempfile.mkstemp(prefix=".droiddesk-",dir=target.parent)
+    os.close(fd)
+    try:
+        run([adb,"-s",serial,"pull",remote,tmp],timeout=120)
+        if os.stat(tmp).st_size!=int(raw):raise ValueError("Kích thước đã thay đổi hoặc tải chưa đủ.")
+        if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
+        os.replace(tmp,target)
+    finally:
+        if os.path.exists(tmp):os.unlink(tmp)
+    return target.name
