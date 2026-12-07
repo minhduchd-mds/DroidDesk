@@ -1,4 +1,4 @@
-# DroidDesk Connect 0.12.0 — Advanced Desktop (experimental)
+# DroidDesk Connect 0.13.0 — Ultra Edition (experimental)
 Portable Windows/macOS companion. Android apps run on the phone and appear in separate host windows through scrcpy virtual displays. No HDMI or DroidDesk APK required for this mode.
 
 ## Advanced Desktop
@@ -57,3 +57,6 @@ App list uses package identifiers, not icons. Some non-launchable packages, secu
 ## QA
 python -m unittest discover -p 'test_*.py' -v
 CI verifies packaged ADB/scrcpy versions and CLI flags, not physical devices.
+
+## Ultra Edition test candidate
+Read QUICK-TEST.md included in each ZIP. Official engine defaults remain unchanged; optional Lab is a separate experimental bundle. Run the bundled executable with `--self-test` for a headless startup check. See [Batch 10](../docs/BATCH-10-ULTRA.md).

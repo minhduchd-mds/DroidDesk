@@ -34,6 +34,7 @@ jobs:
         with:
           name: EXPERIMENTAL-server-not-for-stock-client
           path: upstream/server/build/outputs/apk/release/server-release-unsigned.apk
+          if-no-files-found: error
   client:
     runs-on: ubuntu-latest
     steps:
