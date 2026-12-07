@@ -434,6 +434,7 @@ class Connect(tk.Tk):
 
     def poll_bridge(self):
         self.update_window_stats()
+        if self.exiting:return
         if not self.busy and self.pending_children:
             serial,package,flags=self.pending_children[0]
             if serial not in self.bridges or self.states.get(serial)!="device":
@@ -538,6 +539,7 @@ class Connect(tk.Tk):
         self.submit(work,done)
 
     def auto_refresh(self):
+        if self.exiting:return
         if not self.busy:
             self.refresh(quiet=True)
         self.after(10000 if self.processes else 3000, self.auto_refresh)
@@ -550,7 +552,15 @@ class Connect(tk.Tk):
             return
         def done(states):
             changed = states != self.states
+            lost={s for s,v in self.states.items() if v=="device" and states.get(s)!="device"}
             self.states = states
+            for serial in lost:
+                self.lifecycle.disconnect(serial)
+                self.bridges.pop(serial,None)
+                self.pending_children=[p for p in self.pending_children if p[0]!=serial]
+                self.inspect_queue={k:v for k,v in self.inspect_queue.items() if k[0]!=serial}
+                for key in list(self.processes):
+                    if key[0]==serial:self.terminate_owned(key,"disconnect")
             items = [s for s, state in states.items() if state == "device"]
             old = self.serial.get()
             self.devices["values"] = items
@@ -769,18 +779,25 @@ class Connect(tk.Tk):
         key=(self.serial.get(),DESKTOP_PACKAGE)
         if key not in self.processes: return
         if messagebox.askyesno("Về Desktop","Đóng phiên Android Desktop cũ đang bị che? Các cửa sổ độc lập vẫn giữ nguyên. Lưu dữ liệu trước.",parent=self):
-            try:self.processes[key][0].terminate()
-            except OSError:pass
+            self.terminate_owned(key,"recovery")
 
     def mirror(self):
         self.launch_session()
  
     def close(self):
-        if self.processes and not messagebox.askyesno("Exit", "Close launcher? Existing scrcpy windows will remain open."):
-            return
-        for process, log in self.processes.values():
-            log.close()
-        self.pool.shutdown(wait=False, cancel_futures=True)
+        if self.exiting:return
+        if self.busy:
+            self.status.set("Đang có tác vụ ADB. Thử thoát lại khi hoàn tất.");return
+        if self.processes and not messagebox.askyesno("Thoát DroidDesk","Đóng tất cả phiên truyền do Connect mở? Lưu dữ liệu trước. Không tự Force Stop ứng dụng.",parent=self):return
+        self.exiting=True
+        self.pending_children.clear();self.inspect_queue.clear();self.bridges.clear()
+        for key in list(self.processes):self.terminate_owned(key,"exit")
+        self.finish_close()
+
+    def finish_close(self):
+        if self.processes:
+            self.after(200,self.finish_close);return
+        self.pool.shutdown(wait=False,cancel_futures=True)
         self.destroy()
 
 if __name__ == "__main__":
