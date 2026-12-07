@@ -24,6 +24,8 @@ from process_inspector import inspect_package,stop_package
 from stream_quality import MODES,fetch_caps,plan,extra_flags
 from stream_metrics import fps_summary,thermal_status
 from quality_ui import QualityWindow
+from host_media import decoder_args,audio_command,video_count
+from adaptive_scheduler import snapshot,admission,describe
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -182,7 +184,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.9 · Performance Lab")
+        self.title("DroidDesk Connect 0.10 · GPU & Scheduler")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -202,6 +204,11 @@ class Connect(tk.Tk):
         self.ultra_orientation=tk.StringVar(value="Ngang")
         self.video_buffer=tk.StringVar(value="0")
         self.measure_fps=tk.BooleanVar(value=False)
+        self.decoder=tk.StringVar(value="auto")
+        self.adaptive=tk.BooleanVar(value=True)
+        self.audio_buffer=tk.StringVar(value="100")
+        self.sensor_samples={}
+        self.sensor_label=tk.StringVar(value="Nhiệt/RAM: chưa đo")
         self.ultra_sessions=set()
         self.packages = []
         self.busy = False
@@ -297,6 +304,7 @@ class Connect(tk.Tk):
         self.refresh()
         self.after(3000, self.auto_refresh)
         self.after(900, self.poll_bridge)
+        self.after(25000,self.monitor_resources)
 
     def submit(self, work, done, quiet=False):
         if self.busy or self.exiting:
@@ -354,8 +362,8 @@ class Connect(tk.Tk):
 
     def update_window_stats(self):
         serial=self.serial.get()
-        count=sum(k[0]==serial for k in self.processes)
-        self.window_stats.set(f"{count} phiên · {PERFORMANCE[self.performance.get()]['limit']} tối đa")
+        count=video_count(self.processes,serial)
+        self.window_stats.set(f"{count} video · {PERFORMANCE[self.performance.get()]['limit']} tối đa")
 
     def show_lifecycle(self):
         if self.lifecycle_window is not None and self.lifecycle_window.win.winfo_exists():
@@ -490,10 +498,31 @@ class Connect(tk.Tk):
             self.submit(work,done,quiet=True)
         self.after(1100,self.poll_bridge)
 
+    def monitor_resources(self):
+        if self.exiting:return
+        serial=self.serial.get()
+        if self.adaptive.get() and not self.busy and self.states.get(serial)=="device" and video_count(self.processes,serial)>0:
+            self.sample_resources(quiet=True)
+        self.after(25000,self.monitor_resources)
+
+    def sample_resources(self,quiet=False):
+        serial=self.serial.get()
+        if self.busy or not self.adb or self.states.get(serial)!="device":return
+        def done(data):
+            if self.states.get(serial)!="device":return
+            self.sensor_samples[serial]=data
+            if self.serial.get()==serial:self.sensor_label.set(describe(data))
+            try:
+                _,note=admission(self.performance.get(),False,video_count(self.processes,serial),data,True)
+                if note and not quiet:self.status.set(note+" Áp dụng khi mở phiên mới.")
+            except ValueError as e:self.status.set(str(e)+" Hãy đóng bớt phiên; không tự dừng app.")
+        self.submit(lambda:snapshot(run,self.adb,serial),done,quiet=quiet)
+
     def show_quality(self):
         if self.quality_window is not None and self.quality_window.win.winfo_exists():
             self.quality_window.win.lift();self.quality_window.refresh()
         else:self.quality_window=QualityWindow(self)
+        self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
 
     def probe_caps(self):
         serial=self.serial.get()
@@ -608,6 +637,7 @@ class Connect(tk.Tk):
                 if record["state"]=="disconnected" and states.get(key[0])=="device" and key not in self.processes:
                     self.inspect_queue.setdefault(key,False)
             for serial in lost:
+                self.sensor_samples.pop(serial,None)
                 self.encoder_caps.pop(serial,None)
                 self.lifecycle.disconnect(serial)
                 self.bridges.pop(serial,None)
@@ -749,7 +779,7 @@ class Connect(tk.Tk):
 
     def launch_session(self, package=None, resolution=None, test=False):
         serial = self.serial.get()
-        if self.busy or not serial or self.states.get(serial)!="device" or not self.scrcpy:
+        if self.exiting or self.busy or not serial or self.states.get(serial)!="device" or not self.scrcpy:
             self.status.set("Chọn điện thoại đã cấp quyền; nếu đang quét hãy thử lại."); return
         key=(serial,package or "phone")
         if key in self.processes:
@@ -761,11 +791,13 @@ class Connect(tk.Tk):
         vcodec=self.video_codec.get() if ultra!="Tắt" else "h264"
         buffer=int(self.video_buffer.get()) if ultra!="Tắt" else 0
         measure=self.measure_fps.get()
-        if ultra!="Tắt" and any(k[0]==serial for k in self.processes):
+        if ultra!="Tắt" and video_count(self.processes,serial)>0:
             self.status.set("Ultra chỉ hỗ trợ một phiên. Đóng các cửa sổ Android trước.");return
-        if sum(k[0]==serial for k in self.processes)>=PERFORMANCE[perf_mode]["limit"]:
+        active=video_count(self.processes,serial)
+        if active>=PERFORMANCE[perf_mode]["limit"]:
             self.status.set("Đã đạt giới hạn phiên. Đóng một cửa sổ trước."); return
         role="desktop" if package==DESKTOP_PACKAGE else "manual"
+        requested_resolution=resolution
         size,fps,bitrate=session_budget(perf_mode,role,resolution)
         encoder=None
         if ultra!="Tắt":
@@ -777,13 +809,20 @@ class Connect(tk.Tk):
         audio = not test and mode != AUDIO_MODES[1] and not any(k[0]==serial for k in self.audio_owners)
         duplicate = audio and mode == AUDIO_MODES[2]
         # Existing whole-device audio owner serves later windows without another capture.
-        first = not any(k[0]==serial for k in self.processes)
+        first = active==0
         screen_off = not test and self.screen_off.get() and first
         keep_awake = not test and self.keep_awake.get() and first
         codec = self.codec.get()
+        decoder=self.decoder.get()
+        adaptive=self.adaptive.get()
+        abuffer=int(self.audio_buffer.get())
         bridge_token = secrets.token_hex(16) if package==DESKTOP_PACKAGE else None
         placement=window_geometry(self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes))
         def make():
+            sample=snapshot(run,self.adb,serial) if adaptive else {}
+            effective,note=admission(perf_mode,ultra!="Tắt",active,sample,adaptive)
+            if active>=PERFORMANCE[effective]["limit"]:raise ValueError("Đã đạt giới hạn phiên theo cấu hình thích ứng.")
+            actual_size,actual_fps,actual_bitrate=(size,fps,bitrate) if ultra!="Tắt" else session_budget(effective,role,requested_resolution)
             flags=self.flags_cache.get(self.scrcpy)
             if flags is None:
                 flags=run([self.scrcpy,"--help"])
@@ -802,8 +841,10 @@ class Connect(tk.Tk):
                 if not match or int(match[1])<9: raise ValueError("Cần DroidDesk Android v0.9+ để mở cửa sổ riêng.")
                 run(bridge_command(self.adb,serial,bridge_token,True))
             opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
-            cmd=app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
-            cmd.extend(performance_options(flags,fps,bitrate))
+            cmd=app_command(self.scrcpy,serial,package,actual_size,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
+            cmd.extend(performance_options(flags,actual_fps,actual_bitrate))
+            cmd.extend(decoder_args(flags,decoder,platform.system()))
+            if audio:cmd=[a if not a.startswith("--audio-buffer=") else "--audio-buffer="+str(abuffer) for a in cmd]
             if ultra!="Tắt":
                 if not all(f in flags for f in ("--max-fps","--video-bit-rate","--video-codec","--video-encoder")):raise ValueError("scrcpy thiếu tùy chọn Ultra.")
                 cmd=[a for a in cmd if not a.startswith(("--video-codec=","--video-buffer=")) and a!="--flex-display"]
@@ -814,13 +855,16 @@ class Connect(tk.Tk):
                 cmd=[arg for arg in cmd if arg!="--no-vd-destroy-content"]
                 cmd.extend(f"{flag}={value}" for flag,value in placement.items() if flag in flags)
             if not package and "--max-size" in flags:
-                cmd.append("--max-size="+str(max(map(int,size.split("/")[0].split("x")))))
-            return cmd,flags
+                cmd.append("--max-size="+str(max(map(int,actual_size.split("/")[0].split("x")))))
+            return cmd,flags,actual_size,actual_fps,effective,sample,note
         def done(result):
-            cmd,flags=result
+            cmd,flags,actual_size,actual_fps,effective,sample,note=result
             if self.serial.get()!=serial or self.states.get(serial)!="device":
                 self.status.set("Thiết bị đã thay đổi; yêu cầu mở bị hủy."); return
-            self.start_window(key,cmd,audio,keep_awake,config=(ultra if ultra!="Tắt" else perf_mode,size,fps))
+            self.sensor_samples[serial]=sample
+            self.sensor_label.set(describe(sample))
+            self.start_window(key,cmd,audio,keep_awake,config=(ultra if ultra!="Tắt" else effective,actual_size,actual_fps))
+            if note and key in self.processes:self.status.set(note+f" {actual_size} · {actual_fps} FPS giới hạn.")
             if ultra!="Tắt" and key in self.processes:self.ultra_sessions.add(key)
             if bridge_token and key in self.processes:
                 self.bridges[serial]=(bridge_token,flags,set())
