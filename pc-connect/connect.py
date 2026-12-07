@@ -15,6 +15,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
+from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
+from native_workspace import NativeWorkspace
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -124,7 +126,7 @@ def bridge_command(adb, serial, token, initialize=False):
         raise ValueError("Invalid bridge token")
     marker="files/pc-window-session"
     queue="files/pc-window-requests"
-    script = (f"mkdir -p files && : > {queue} && printf %s {token} > {marker}" if initialize else
+    script = (f"mkdir -p files && : > {queue} && printf %s {token} > {marker} && printf %s {token} > files/pc-files-capability" if initialize else
               f'test "$(cat {marker})" = {token} && touch {marker} && cat {queue}')
     return [adb,"-s",serial,"shell","run-as "+DESKTOP_PACKAGE+" sh -c "+shlex.quote(script)]
 
@@ -172,7 +174,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.5 · Performance")
+        self.title("DroidDesk Connect 0.6 · Safe Native Desktop")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -202,6 +204,9 @@ class Connect(tk.Tk):
         self.flags_cache = {}
         self.last_start = {}
         self.pending_children = []
+        self.native_shell=None
+        self.desktop_package=DESKTOP_PACKAGE
+        self.run_tool=run
         self.status = tk.StringVar(value="Connect an authorized Android device.")
         style = ttk.Style(self)
         style.theme_use("clam")
@@ -237,7 +242,11 @@ class Connect(tk.Tk):
         opts2=ttk.Frame(body); opts2.pack(fill="x",pady=(4,8))
         ttk.Checkbutton(opts2,text="Tắt màn hình điện thoại khi mở",variable=self.screen_off).pack(side="left")
         ttk.Checkbutton(opts2,text="Giữ thức khi cắm sạc",variable=self.keep_awake).pack(side="left",padx=10)
-        ttk.Button(opts2,text="Mở Desktop DroidDesk",command=self.open_desktop).pack(side="right")
+        ttk.Button(opts2,text="Native Desktop",command=self.open_desktop).pack(side="right")
+        safe=ttk.Frame(body); safe.pack(fill="x",pady=(2,4))
+        ttk.Button(safe,text="Desktop Android (cũ)",command=self.open_legacy_desktop).pack(side="left")
+        ttk.Button(safe,text="Về Desktop / thoát app kẹt",command=self.recover_desktop).pack(side="left",padx=6)
+        ttk.Button(safe,text="Tệp trên điện thoại",command=self.open_native_files).pack(side="right")
         perf=ttk.Frame(body); perf.pack(fill="x",pady=(2,6))
         ttk.Label(perf,text="Hiệu năng").pack(side="left")
         ttk.Combobox(perf,textvariable=self.performance,values=list(PERFORMANCE),state="readonly",width=18).pack(side="left",padx=6)
@@ -266,7 +275,7 @@ class Connect(tk.Tk):
 
     def submit(self, work, done, quiet=False):
         if self.busy:
-            return
+            return False
         self.busy = True
         if not quiet:
             self.status.set("Working…")
@@ -276,6 +285,7 @@ class Connect(tk.Tk):
             except Exception as exc:
                 self.results.put((done, None, str(exc)))
         self.pool.submit(worker)
+        return True
 
     def drain(self):
         while not self.results.empty():
@@ -380,6 +390,9 @@ class Connect(tk.Tk):
                 for request,package in bridge_requests(output,token):
                     if request in seen: continue
                     seen.add(request)
+                    if package==FILES_REQUEST:
+                        if self.serial.get()==serial: self.open_native_files()
+                        continue
                     key=(serial,package)
                     if key in self.processes:
                         self.status.set("Cửa sổ đã mở: "+package); continue
@@ -538,7 +551,13 @@ class Connect(tk.Tk):
             self.packages = items
             self.filter_apps()
             self.status.set(str(len(items)) + " installed packages. Non-launchable packages may refuse to open.")
-        self.submit(lambda: packages_from_output(run([self.adb,"-s",serial,"shell","pm","list","packages"])), done)
+        def work():
+            try:
+                items=launcher_packages(run([self.adb,"-s",serial,"shell","cmd","package","query-activities","--brief","-a","android.intent.action.MAIN","-c","android.intent.category.LAUNCHER"]))
+                if items: return items
+            except Exception: pass
+            return packages_from_output(run([self.adb,"-s",serial,"shell","pm","list","packages"]))
+        self.submit(work,done)
 
     def filter_apps(self):
         self.apps.delete(0, "end")
@@ -546,6 +565,7 @@ class Connect(tk.Tk):
         for package in self.packages:
             if q in package.lower():
                 self.apps.insert("end", package)
+        if self.native_shell is not None and self.native_shell.alive(): self.native_shell.populate()
 
     def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None):
         if key in self.processes:
@@ -590,6 +610,7 @@ class Connect(tk.Tk):
         keep_awake = not test and self.keep_awake.get() and first
         codec = self.codec.get()
         bridge_token = secrets.token_hex(16) if package==DESKTOP_PACKAGE else None
+        placement=window_geometry(self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes))
         def make():
             flags=self.flags_cache.get(self.scrcpy)
             if flags is None:
@@ -611,6 +632,9 @@ class Connect(tk.Tk):
             opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
             cmd=app_command(self.scrcpy,serial,package,resolution,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
             cmd.extend(performance_options(flags,fps,bitrate))
+            if package and package!=DESKTOP_PACKAGE:
+                cmd=[arg for arg in cmd if arg!="--no-vd-destroy-content"]
+                cmd.extend(f"{flag}={value}" for flag,value in placement.items() if flag in flags)
             if not package and "--max-size" in flags:
                 cmd.append("--max-size="+str(max(map(int,size.split("/")[0].split("x")))))
             return cmd,flags
@@ -629,8 +653,29 @@ class Connect(tk.Tk):
             self.status.set("Chọn ứng dụng trước."); return
         self.launch_session(self.apps.get(selection[0]),PROFILES[self.profile.get()])
 
+    def native_app_resolution(self):
+        return PROFILES[self.profile.get()]
+
     def open_desktop(self):
+        if self.native_shell is None or not self.native_shell.alive():
+            self.native_shell=NativeWorkspace(self)
+        else: self.native_shell.show()
+        if not self.packages and not self.busy: self.refresh_apps()
+
+    def open_native_files(self):
+        self.open_desktop()
+        self.native_shell.open_files()
+
+    def open_legacy_desktop(self):
         self.launch_session(DESKTOP_PACKAGE,DESKTOP_SIZE)
+
+    def recover_desktop(self):
+        self.open_desktop()
+        key=(self.serial.get(),DESKTOP_PACKAGE)
+        if key not in self.processes: return
+        if messagebox.askyesno("Về Desktop","Đóng phiên Android Desktop cũ đang bị che? Các cửa sổ độc lập vẫn giữ nguyên. Lưu dữ liệu trước.",parent=self):
+            try:self.processes[key][0].terminate()
+            except OSError:pass
 
     def mirror(self):
         self.launch_session()
