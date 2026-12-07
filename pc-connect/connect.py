@@ -18,6 +18,9 @@ from pathlib import Path
 from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
 from native_workspace import NativeWorkspace
 from app_catalog import fetch_catalog,app_title
+from lifecycle_state import Lifecycle
+from lifecycle_ui import LifecycleWindow
+from process_inspector import inspect_package,stop_package
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -176,7 +179,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.7 · App Launchpad")
+        self.title("DroidDesk Connect 0.8 · Smart Lifecycle")
         self.geometry("1020x740")
         self.minsize(840, 620)
         self.configure(bg="#172333")
@@ -184,6 +187,11 @@ class Connect(tk.Tk):
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.results = Queue()
         self.processes = {}
+        self.lifecycle=Lifecycle()
+        self.inspect_queue={}
+        self.terminate_deadlines={}
+        self.exiting=False
+        self.lifecycle_window=None
         self.packages = []
         self.busy = False
         self.states = {}
@@ -255,6 +263,7 @@ class Connect(tk.Tk):
         ttk.Label(perf,text="Hiệu năng").pack(side="left")
         ttk.Combobox(perf,textvariable=self.performance,values=list(PERFORMANCE),state="readonly",width=18).pack(side="left",padx=6)
         ttk.Label(perf,textvariable=self.window_stats).pack(side="left",padx=6)
+        ttk.Button(perf,text="Task Manager",command=self.show_lifecycle).pack(side="right")
         ttk.Button(perf,text="Phiên đang chạy",command=self.show_sessions).pack(side="right")
         ttk.Button(perf,text="Đo tài nguyên",command=self.measure_resources).pack(side="right",padx=6)
         ttk.Label(body,text="Cấu hình áp dụng cho phiên mới; đóng/mở lại để đổi chất lượng phiên cũ.",foreground="#a8c7e3").pack(anchor="w")
@@ -278,7 +287,7 @@ class Connect(tk.Tk):
         self.after(900, self.poll_bridge)
 
     def submit(self, work, done, quiet=False):
-        if self.busy:
+        if self.busy or self.exiting:
             return False
         self.busy = True
         if not quiet:
@@ -301,7 +310,16 @@ class Connect(tk.Tk):
                 done(value)
         for key, p in list(self.processes.items()):
             process, log = p
+            deadline=self.terminate_deadlines.get(key)
+            if deadline is not None and time.monotonic()>=deadline and process.poll() is None:
+                try: process.kill()
+                except OSError: pass
+                self.terminate_deadlines.pop(key,None)
             if process.poll() is not None:
+                self.terminate_deadlines.pop(key,None)
+                connected=self.states.get(key[0])=="device" and not self.exiting
+                ask=self.lifecycle.ended(key,process.returncode,connected)
+                if connected and key in self.lifecycle.records: self.inspect_queue[key]=ask
                 del self.processes[key]
                 self.session_configs.pop(key,None)
                 self.audio_owners.discard(key)
@@ -309,17 +327,69 @@ class Connect(tk.Tk):
                 if key[1]==DESKTOP_PACKAGE:
                     self.bridges.pop(key[0],None)
                     self.pending_children=[p for p in self.pending_children if p[0]!=key[0]]
-                log.seek(0)
+                log.seek(max(0,log.seek(0,2)-16000))
                 details = log.read().decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
                 self.status.set("Window closed: " + key[1] + " (exit " + str(process.returncode) + ")" + suffix)
+        if not self.busy and not self.exiting and self.inspect_queue:
+            key,ask=self.inspect_queue.popitem()
+            if key not in self.processes and self.states.get(key[0])=="device": self.inspect_lifecycle(key,ask=ask)
         self.after(150, self.drain)
 
     def update_window_stats(self):
         serial=self.serial.get()
         count=sum(k[0]==serial for k in self.processes)
         self.window_stats.set(f"{count} phiên · {PERFORMANCE[self.performance.get()]['limit']} tối đa")
+
+    def show_lifecycle(self):
+        if self.lifecycle_window is not None and self.lifecycle_window.win.winfo_exists():
+            self.lifecycle_window.win.deiconify();self.lifecycle_window.win.lift()
+        else:self.lifecycle_window=LifecycleWindow(self)
+
+    def terminate_owned(self,key,reason):
+        if key not in self.processes:return
+        self.lifecycle.mark_close(key,reason)
+        try:self.processes[key][0].terminate()
+        except OSError:pass
+        self.terminate_deadlines[key]=time.monotonic()+3
+
+    def request_close_stream(self,key,parent=None):
+        if key not in self.processes:return
+        if messagebox.askyesno("Đóng cửa sổ","Đóng phiên truyền và màn hình ảo? Lưu dữ liệu trong app trước.",parent=parent or self):
+            self.terminate_owned(key,"user")
+
+    def inspect_lifecycle(self,key,ask=False):
+        if key not in self.lifecycle.records or self.states.get(key[0])!="device" or self.exiting:return
+        serial,pkg=key
+        def work():return inspect_package(run,self.adb,serial,pkg)
+        def done(data):
+            if self.states.get(serial)!="device":return
+            self.lifecycle.observed(key,data)
+            suffix=" · RAM PSS cao" if data["warning"] else ""
+            self.status.set(pkg+(" · còn tiến trình" if data["pids"] else " · không thấy tiến trình khớp")+suffix)
+            if ask and data["pids"] and key not in self.processes and self.lifecycle.can_stop(key):
+                self.confirm_stop(key)
+        if not self.submit(work,done,quiet=True):
+            self.status.set("Đang bận. Thử đo lại.")
+
+    def confirm_stop(self,key,parent=None):
+        if self.busy or self.exiting:
+            self.status.set("Đang bận. Thử lại.");return
+        if key in self.processes:
+            self.status.set("Đóng phiên truyền trước khi dừng hoàn toàn.");return
+        if self.states.get(key[0])!="device" or not self.lifecycle.can_stop(key):
+            self.status.set("Chưa cấp phép, mất kết nối hoặc app được bảo vệ.");return
+        serial,pkg=key
+        if not messagebox.askyesno("Dừng hoàn toàn",f"Dừng {pkg} trên điện thoại? Force Stop ảnh hưởng mọi cửa sổ/dịch vụ của package, có thể mất dữ liệu chưa lưu và thông báo. Chỉ xác nhận nếu đã lưu và không dùng app trên điện thoại.",parent=parent or self):return
+        # No delayed or reconnect stop. Fresh guard inside worker checks user, system and device.
+        if self.states.get(serial)!="device" or key in self.processes or not self.lifecycle.can_stop(key):return
+        def work():return stop_package(run,self.adb,serial,pkg)
+        def done(data):
+            if self.states.get(serial)!="device":return
+            self.lifecycle.observed(key,data,stopped=True)
+            self.status.set(pkg+(" · vẫn thấy PID khớp; kiểm tra lại" if data["pids"] else " · Force Stop đã chạy; không thấy PID khớp"))
+        self.submit(work,done)
 
     def show_sessions(self):
         win=tk.Toplevel(self); win.title("Phiên đang chạy"); win.geometry("700x350")
@@ -338,10 +408,7 @@ class Connect(tk.Tk):
             s=tree.selection()
             if not s or s[0] not in keys: return
             key=keys[s[0]]
-            if not messagebox.askyesno("Đóng cửa sổ","Đóng phiên truyền đã chọn? Lưu dữ liệu trong app trước.",parent=win): return
-            if key in self.processes:
-                try: self.processes[key][0].terminate()
-                except OSError: pass
+            self.request_close_stream(key,parent=win)
             win.after(500,refresh_tree)
         row=ttk.Frame(win); row.pack(fill="x",padx=12,pady=8)
         ttk.Button(row,text="Làm mới",command=refresh_tree).pack(side="left")
@@ -605,6 +672,8 @@ class Connect(tk.Tk):
                 log.close()
                 raise
             self.processes[key] = (process, log)
+            self.lifecycle.started(key)
+            self.inspect_queue.pop(key,None)
             self.last_start[key[0]]=time.monotonic()
             self.session_configs[key]=config or ("—","—","—")
             self.update_window_stats()
