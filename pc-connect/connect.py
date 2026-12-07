@@ -465,10 +465,17 @@ class Connect(tk.Tk):
             elif time.monotonic()-self.last_start.get(serial,0)>=1.2:
                 self.pending_children.pop(0)
                 mode=self.performance.get()
-                if (serial,package) not in self.processes and not any(k[0]==serial for k in self.ultra_sessions) and sum(k[0]==serial for k in self.processes)<PERFORMANCE[mode]["limit"]:
-                    cmd=child_command(self.scrcpy,serial,package,flags,self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes),mode)
-                    size,fps,_=session_budget(mode,"app")
-                    self.start_window((serial,package),cmd,config=(mode,size,fps))
+                if (serial,package) not in self.processes and not any(k[0]==serial for k in self.ultra_sessions) and video_count(self.processes,serial)<PERFORMANCE[mode]["limit"]:
+                    active=video_count(self.processes,serial)
+                    try:
+                        mode,note=admission(mode,False,active,self.sensor_samples.get(serial,{}) if self.adaptive.get() else {},self.adaptive.get())
+                        if active>=PERFORMANCE[mode]["limit"]:raise ValueError("Giới hạn phiên thích ứng.")
+                        cmd=child_command(self.scrcpy,serial,package,flags,self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes),mode)
+                        cmd.extend(decoder_args(flags,self.decoder.get(),platform.system()))
+                        size,fps,_=session_budget(mode,"app")
+                        self.start_window((serial,package),cmd,config=(mode,size,fps))
+                        if note:self.status.set(note)
+                    except ValueError as e:self.status.set(str(e))
                 else: self.status.set("Đã đạt giới hạn phiên hoặc ứng dụng đã mở.")
         if not self.busy and self.bridges:
             serials=list(self.bridges)
@@ -492,7 +499,7 @@ class Connect(tk.Tk):
                     if key in self.processes:
                         self.status.set("Cửa sổ đã mở: "+package); continue
                     if any(p[:2]==key for p in self.pending_children): continue
-                    if sum(k[0]==serial for k in self.processes)+sum(p[0]==serial for p in self.pending_children)>=PERFORMANCE[self.performance.get()]["limit"]:
+                    if video_count(self.processes,serial)+sum(p[0]==serial for p in self.pending_children)>=PERFORMANCE[self.performance.get()]["limit"]:
                         self.status.set("Đã đạt giới hạn hiệu năng. Đóng một cửa sổ trước."); continue
                     self.pending_children.append((serial,package,flags))
             self.submit(work,done,quiet=True)
@@ -524,10 +531,32 @@ class Connect(tk.Tk):
         else:self.quality_window=QualityWindow(self)
         self.sensor_label.set(describe(self.sensor_samples.get(self.serial.get(),{})))
 
+    def toggle_audio_only(self):
+        serial=self.serial.get();key=(serial,"audio-only")
+        if self.exiting or self.busy or self.states.get(serial)!="device" or not self.scrcpy:return
+        if key in self.processes:
+            self.terminate_owned(key,"user");return
+        if any(k[0]==serial for k in self.audio_owners):
+            self.status.set("Đã có phiên thu âm. Đóng phiên đó trước hoặc mở các app ở chế độ Điện thoại.");return
+        duplicate=self.audio_mode.get()==AUDIO_MODES[2]
+        codec=self.codec.get();buffer=int(self.audio_buffer.get())
+        if not messagebox.askyesno("Âm thanh độc lập","Thu âm thanh toàn thiết bị (không phải mic hoặc từng app), không mở video. Có thể chuyển âm thanh khỏi điện thoại. Bắt đầu?",parent=self):return
+        def work():
+            flags=self.flags_cache.get(self.scrcpy)
+            if flags is None:
+                flags=run([self.scrcpy,"--help"]);self.flags_cache[self.scrcpy]=flags
+            api=int(run([self.adb,"-s",serial,"shell","getprop","ro.build.version.sdk"]).strip())
+            if api<30 or (duplicate and api<33):raise ValueError("Âm thanh yêu cầu Android 11+, phát cả hai Android 13+.")
+            return audio_command(self.scrcpy,serial,flags,codec,buffer,duplicate)
+        def done(cmd):
+            if self.serial.get()==serial and self.states.get(serial)=="device" and not any(k[0]==serial for k in self.audio_owners):
+                self.start_window(key,cmd,audio_owner=True,config=("Audio only","Không video","—"))
+        self.submit(work,done)
+
     def probe_caps(self):
         serial=self.serial.get()
         if self.busy or self.states.get(serial)!="device":return
-        if any(k[0]==serial for k in self.processes):
+        if video_count(self.processes,serial)>0:
             self.status.set("Đóng các luồng Android trước khi đọc năng lực.");return
         self.encoder_caps.pop(serial,None)
         def done(rows):
