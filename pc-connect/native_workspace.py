@@ -14,7 +14,7 @@ class NativeWorkspace:
         self.win.bind("<Escape>",lambda e:self.hide_panel())
         top=tk.Frame(self.win,bg=PANEL);top.pack(fill="x")
         tk.Label(top,text="◈ DroidDesk",bg=PANEL,fg=FG,font=("Arial",16,"bold")).pack(side="left",padx=18,pady=10)
-        for title,fn in (("Desktop",self.hide_panel),("Tệp",self.open_files),("Task Manager",host.show_lifecycle),("Kết nối",host.lift)):
+        for title,fn in (("Desktop",self.hide_panel),("Tệp",self.open_files),("Task Manager",host.show_lifecycle),("Hiệu năng",host.show_quality),("Kết nối",host.lift)):
             ttk.Button(top,text=title,command=fn).pack(side="left",padx=3)
         tk.Label(top,textvariable=host.connection,bg=PANEL,fg=MUTED).pack(side="right",padx=12)
         self.canvas=tk.Frame(self.win,bg=BG);self.canvas.pack(fill="both",expand=True,padx=22,pady=16)
