@@ -1,0 +1,66 @@
+name: DroidDesk experimental streaming lab
+on:
+  push:
+    paths:
+      - 'research/stream-lab/**'
+      - '.github/workflows/stream-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Genymobile/scrcpy
+          ref: a60891aea193d92e7e5c3942700eca63f9d19a5f
+          path: upstream
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Validate lab source
+        run: |
+          python3 -m unittest discover -s research/stream-lab -p 'test_*.py'
+          python3 research/stream-lab/apply.py upstream
+          git -C upstream diff --check
+      - name: Build and test patched Android server
+        working-directory: upstream
+        run: |
+          ./gradlew -p server testReleaseUnitTest assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXPERIMENTAL-server-not-for-stock-client
+          path: upstream/server/build/outputs/apk/release/server-release-unsigned.apk
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Genymobile/scrcpy
+          ref: a60891aea193d92e7e5c3942700eca63f9d19a5f
+          path: upstream
+      - name: Patch matching client
+        run: python3 research/stream-lab/apply.py upstream
+      - name: Install upstream build dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y meson ninja-build nasm ffmpeg libavcodec-dev libavdevice-dev libavformat-dev libavutil-dev libswresample-dev libusb-1.0-0-dev libv4l-dev libasound2-dev libpulse-dev libaudio-dev libfribidi-dev libjack-dev libsndio-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev libva-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libthai-dev libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
+      - name: Build SDL3
+        working-directory: upstream
+        run: app/deps/sdl.sh linux native shared
+      - name: Compile and test patched client
+        working-directory: upstream
+        run: |
+          export PKG_CONFIG_PATH="$PWD/app/deps/work/install/linux-native-shared/lib/pkgconfig"
+          export LD_LIBRARY_PATH="$PWD/app/deps/work/install/linux-native-shared/lib"
+          meson setup build-lab -Dcompile_server=false -Dvaapi=false
+          ninja -C build-lab
+          meson test -C build-lab --print-errorlogs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EXPERIMENTAL-linux-client-source-diff
+          path: upstream/build-lab/meson-logs/testlog.txt
