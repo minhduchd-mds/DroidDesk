@@ -1,0 +1,54 @@
+name: DroidDesk Rust Alpha
+on:
+  push:
+    branches: ["feat/rust-edition"]
+    paths: ["rust-connect/**", ".github/workflows/rust-edition.yml"]
+  pull_request:
+    paths: ["rust-connect/**", ".github/workflows/rust-edition.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust-connect
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable && rustup default stable
+      - run: cargo test -p droiddesk-core
+      - run: node --check ui/app.js
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            platform: macOS-x64
+          - os: macos-15
+            platform: macOS-arm64
+          - os: windows-latest
+            platform: Windows-x64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rust-connect
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: rustup update stable && rustup default stable
+      - run: cargo test -p droiddesk-core
+      - run: cargo build --release -p droiddesk-connect
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidDesk-Rust-Alpha-${{ matrix.platform }}
+          path: |
+            rust-connect/target/release/droiddesk-connect
+            rust-connect/target/release/droiddesk-connect.exe
+            rust-connect/Cargo.lock
+          if-no-files-found: error
