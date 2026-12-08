@@ -23,7 +23,4 @@ def lab_args(exe,serial,package):
     if not serial or any(c.isspace() for c in serial):raise ValueError("Thiết bị không hợp lệ.")
     return [exe,"--serial="+serial,"--new-display=720x1280/240","--start-app="+package,"--max-fps=30","--video-bit-rate=2M","--no-audio","--print-fps"]
 def read_log_tail(log,limit=65536):
-    # Reopen independent descriptor where possible, never move writer offset.
-    if not hasattr(os,"pread"):return None
-    n=os.fstat(log.fileno()).st_size
-    return os.pread(log.fileno(),min(n,limit),max(0,n-limit)).decode("utf-8","replace")
+    return log.tail(limit).decode("utf-8","replace")

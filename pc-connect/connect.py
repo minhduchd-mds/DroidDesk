@@ -8,7 +8,6 @@ import tkinter as tk
 from tkinter import ttk, messagebox, simpledialog, filedialog
 import json
 import ipaddress
-import tempfile
 import secrets
 import shlex
 import platform
@@ -30,6 +29,7 @@ from quality_ui import QualityWindow
 from host_media import decoder_args,audio_command,video_count
 from desktop_audio import audio_requested,audio_state,audio_api_ok
 from adaptive_scheduler import snapshot,admission,describe
+from log_tail import LogTail
 from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
 from ultra_report import session_report
 from launch_compat import compatible_window_args,launch_error
@@ -314,8 +314,8 @@ class Connect(tk.Tk):
                 if key[1]==DESKTOP_PACKAGE:
                     self.bridges.pop(key[0],None)
                     self.pending_children=[p for p in self.pending_children if p[0]!=key[0]]
-                log.seek(max(0,log.seek(0,2)-16000))
-                details = log.read().decode("utf-8", errors="replace").strip().splitlines()
+                log.finish()
+                details = log.tail(16000).decode("utf-8", errors="replace").strip().splitlines()
                 log.close()
                 if key[1]=="audio-only" and process.returncode and deadline is None and self.serial.get()==key[0]:
                     self.audio_status.set("Lỗi âm thanh: "+launch_error(details,process.returncode)+" · thử AAC / mở khóa máy")
@@ -655,17 +655,12 @@ class Connect(tk.Tk):
         self.submit(lambda:fetch_caps(run,self.adb,serial),done)
 
     def show_fps(self):
-        # Read a duplicate descriptor with independent offset: do not seek the live subprocess log.
+        # The reader maintains a bounded tail on every host platform.
         lines=[]
         for key,(proc,log) in self.processes.items():
             if key[0]!=self.serial.get():continue
             try:
-                if hasattr(os,"pread"):
-                    size=os.fstat(log.fileno()).st_size
-                    content=os.pread(log.fileno(),min(size,65536),max(0,size-65536)).decode("utf-8","replace")
-                else:
-                    lines.append(key[1]+": đọc log FPS trực tiếp chưa hỗ trợ Windows; xem log sau phiên.")
-                    continue
+                content=read_log_tail(log)
                 result=fps_summary(content)
                 lines.append(key[1]+": "+str(result) if result else key[1]+": chưa có mẫu FPS.")
             except OSError:lines.append(key[1]+": không đọc được log.")
@@ -881,12 +876,12 @@ class Connect(tk.Tk):
             self.status.set("Phiên đã mở. Chọn Về Desktop hoặc Đưa lên trước.")
             return
         try:
-            log = tempfile.TemporaryFile()
-            try:
-                process = subprocess.Popen(cmd, shell=False, env=engine_env if engine_env is not None else clean_engine_env(self.adb), cwd=str(Path(cmd[0]).resolve().parent), stdout=log, stderr=subprocess.STDOUT, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
-            except OSError:
-                log.close()
-                raise
+            log = LogTail()
+            process = subprocess.Popen(cmd, shell=False, env=engine_env if engine_env is not None else clean_engine_env(self.adb), cwd=str(Path(cmd[0]).resolve().parent), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+            try:log.attach(process.stdout)
+            except (OSError,RuntimeError):
+                process.kill();process.wait(timeout=5);process.stdout.close();log.close()
+                raise OSError("Không khởi tạo được bộ đọc log.")
             self.processes[key] = (process, log)
             self.started_at[key]=time.monotonic()
             self.launch_errors.pop(key,None)
