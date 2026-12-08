@@ -18,6 +18,19 @@ MAX_LIST_BYTES=1024*1024
 MAX_METADATA_BYTES=16*1024
 def bounded_metadata(args,timeout=10):
     return bounded_text(args,MAX_METADATA_BYTES,timeout)
+class _LimitedSink:
+    """Enforce the budget at the actual file-writing boundary."""
+    def __init__(self,sink,limit):
+        if not isinstance(limit,int) or not 0<=limit<=MAX_BYTES:raise ValueError("Invalid file budget")
+        self.sink=sink
+        self.remaining=limit
+    def write(self,data):
+        size=len(data)
+        if size>self.remaining:raise OutputLimitError("Dữ liệu vượt giới hạn cho phép.")
+        written=self.sink.write(data)
+        if written!=size:raise OSError("Không ghi đủ dữ liệu.")
+        self.remaining-=written
+        return written
 def list_shared(run,adb,serial,parts,*,capture=bounded_text):
     checked_remote(run,adb,serial,parts,"d")
     results=[]
@@ -42,7 +55,9 @@ def download_shared(run,adb,serial,parts,dest,overwrite=False,*,stream=bounded_o
         expected=int(raw)
         command=f"head -c {expected+1} < {shlex.quote(remote)}"
         with open(tmp,"wb") as sink:
-            count=stream([adb,"-s",serial,"shell","-T",command],sink,expected,120)
+            limited=_LimitedSink(sink,expected)
+            count=stream([adb,"-s",serial,"shell","-T",command],limited,expected,120)
+            if limited.remaining:raise ValueError("Tải chưa đủ dữ liệu.")
         if count!=expected or os.stat(tmp).st_size!=expected:raise ValueError("Kích thước đã thay đổi hoặc tải chưa đủ.")
         if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
         os.replace(tmp,target)
