@@ -35,6 +35,7 @@ from ultra_report import session_report
 from launch_compat import compatible_window_args,launch_error
 from launch_queue import LaunchQueue
 from dashboard import Dashboard
+from catalog_table import can_open
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
@@ -193,8 +194,8 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.16.0 · Android Desktop")
-        self.geometry(f"{min(1120,self.winfo_screenwidth()-60)}x{min(800,self.winfo_screenheight()-90)}")
+        self.title("DroidDesk Connect 0.17.0 · Android Desktop")
+        self.geometry(f"{min(1400,self.winfo_screenwidth()-60)}x{min(960,self.winfo_screenheight()-90)}")
         self.minsize(900, 600)
         self.configure(bg="#172333")
         self.adb, self.scrcpy = find_tools()
@@ -871,7 +872,7 @@ class Connect(tk.Tk):
         self.submit(work,done)
 
     def filter_apps(self):
-        # App catalog remains for diagnostics and package labels; no PC launcher.
+        # The Control Center catalog updates on its UI tick; no separate PC workspace.
         pass
 
     def start_window(self, key, cmd, audio_owner=False, power_owner=False, config=None, engine_env=None):
@@ -1016,6 +1017,16 @@ class Connect(tk.Tk):
             if not messagebox.askyesno("Desktop Android","Chế độ 60 FPS thử nghiệm chỉ cho một luồng. Chuyển sang Cân bằng để Desktop và app có thể mở đồng thời?",parent=self):return
             self.performance.set("Cân bằng")
         self.launch_session(DESKTOP_PACKAGE,DESKTOP_SIZE)
+
+    def open_catalog_package(self,package):
+        # Only a launcher activity verified by the selected device's real catalog.
+        serial=self.serial.get()
+        if not can_open(package,serial,self.loaded_serial,self.states,self.catalog,self.packages,self.busy,DESKTOP_PACKAGE):
+            self.status.set("Đồng bộ ứng dụng từ điện thoại và chọn một ứng dụng hợp lệ.");return
+        key=(serial,package)
+        if key in self.terminate_deadlines:
+            self.status.set("Phiên đang đóng; thử lại sau khi kết thúc.");return
+        self.launch_session(package,PROFILES[self.profile.get()])
 
     def recover_desktop(self):
         key=(self.serial.get(),DESKTOP_PACKAGE)
