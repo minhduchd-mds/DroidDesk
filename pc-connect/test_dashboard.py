@@ -4,7 +4,7 @@ from dashboard_model import connection_counts, session_rows, catalog_summary
 from dashboard import Dashboard
 from catalog_table import visible_apps,can_open
 from glass_art import png
-from control_policy import action_state,selected_state,status_text,stacked_layout
+from control_policy import action_state,selected_state,status_text,stacked_layout,compact_controls
 
 class Proc:
     def __init__(self,exit=None):self.exit=exit
@@ -41,6 +41,10 @@ class ControlPolicyTests(unittest.TestCase):
     def test_layout_breakpoint(self):
         self.assertTrue(stacked_layout(900))
         self.assertFalse(stacked_layout(1000))
+    def test_height_budget(self):
+        self.assertTrue(compact_controls(650,58,40,75,260))
+        self.assertFalse(compact_controls(800,58,40,75,260))
+        self.assertTrue(compact_controls(800,80,60,110,400))
     def test_status_preview(self):
         self.assertEqual(status_text("a\n b"),"a b")
         self.assertEqual(status_text("abcdefgh",5),"abcd…")
