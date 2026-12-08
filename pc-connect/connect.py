@@ -30,6 +30,7 @@ from host_media import decoder_args,audio_command,video_count
 from desktop_audio import audio_requested,audio_state,audio_api_ok
 from adaptive_scheduler import snapshot,admission,describe
 from log_tail import LogTail
+from bounded_io import bounded_command
 from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
 from ultra_report import session_report
 from launch_compat import compatible_window_args,launch_error
@@ -184,12 +185,7 @@ def find_tools():
     return locate("adb"), locate("scrcpy")
 
 def run(args, timeout=20, input_text=None):
-    options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
-    result = subprocess.run(args, capture_output=True, text=True, input=input_text,
-                            timeout=timeout, encoding="utf-8", errors="replace", **options)
-    if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout or "Command failed").strip()[:1000])
-    return result.stdout
+    return bounded_command(args,timeout,input_text)
 
 class Connect(tk.Tk):
     def __init__(self):
@@ -875,6 +871,8 @@ class Connect(tk.Tk):
         if key in self.processes:
             self.status.set("Phiên đã mở. Chọn Về Desktop hoặc Đưa lên trước.")
             return
+        if len(self.processes)>=16:
+            self.status.set("Đã đạt giới hạn 16 phiên trên máy tính.");return
         try:
             log = LogTail()
             process = subprocess.Popen(cmd, shell=False, env=engine_env if engine_env is not None else clean_engine_env(self.adb), cwd=str(Path(cmd[0]).resolve().parent), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
