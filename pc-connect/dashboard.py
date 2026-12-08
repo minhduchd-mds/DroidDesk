@@ -53,6 +53,7 @@ class Dashboard:
             btn=self.device_button(tools,label,fn,symbol=symbol) if need else self.tool_button(tools,label,fn,symbol=symbol)
             btn.grid(row=i//4,column=i%4,sticky="ew",padx=2,pady=2)
         outer,card=panel(left,"Hiển thị & Âm thanh","monitor")
+        self.display_card=outer
         outer.pack(fill="both",expand=True)
         fields=ttk.Frame(card,style="Panel.TFrame");fields.pack(fill="x")
         fields.columnconfigure(0,weight=3);fields.columnconfigure(1,weight=2);fields.columnconfigure(2,weight=1)
@@ -135,6 +136,7 @@ class Dashboard:
         self.error_label=ttk.Label(messages,textvariable=self.error_preview,style="Error.TLabel",wraplength=650)
         self.status_label=ttk.Label(messages,textvariable=self.status_preview,style="Muted.TLabel",wraplength=650);self.status_label.pack(fill="x")
         body.bind("<Configure>",lambda e:self.schedule_layout())
+        self.footer.bind("<Configure>",lambda e:self.schedule_layout())
         self.tick()
         self.schedule_layout()
     def schedule_layout(self):
@@ -153,7 +155,7 @@ class Dashboard:
         if compact:
             self.adb_card.pack_forget();self.quick.pack_forget();self.workspace_hint.pack_forget()
         else:
-            self.adb_card.pack(fill="x",pady=(0,8),before=self.adb_card.master.winfo_children()[1])
+            self.adb_card.pack(fill="x",pady=(0,8),before=self.display_card)
             self.workspace_hint.pack(anchor="w",pady=(3,4))
             self.quick.pack(fill="x")
     def status_details(self):
@@ -194,7 +196,9 @@ class Dashboard:
     def quick_actions(self):
         h=self.host;menu=self.build_tools_menu()
         try:menu.tk_popup(h.winfo_pointerx(),h.winfo_pointery())
-        finally:menu.grab_release()
+        finally:
+            menu.grab_release()
+            menu.destroy()
     def device_button(self,parent,text,command,symbol="info",**kw):
         b=ttk.Button(parent,text=text,command=command,style="Glass.TButton",image=icon(parent,symbol),compound="left",**kw);self.device_controls.append(b);return b
     def tool_button(self,parent,text,command,symbol="info"):
