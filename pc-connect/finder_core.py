@@ -1,6 +1,7 @@
 """Read-only shared storage navigation and explicitly selected file downloads."""
 import os,shlex,tempfile
 from pathlib import Path
+from bounded_io import bounded_output,bounded_text,OutputLimitError
 from workspace_core import safe_shared_path,listing_command,file_entries
 MAX_BYTES=256*1024*1024
 def checked_remote(run,adb,serial,parts,kind):
@@ -16,17 +17,22 @@ def checked_remote(run,adb,serial,parts,kind):
 def list_shared(run,adb,serial,parts):
     checked_remote(run,adb,serial,parts,"d")
     return tuple(file_entries(run(listing_command(adb,serial,parts,k),timeout=15),parts) for k in ("d","f"))
-def download_shared(run,adb,serial,parts,dest,overwrite=False):
+def download_shared(run,adb,serial,parts,dest,overwrite=False,*,stream=bounded_output):
     remote=checked_remote(run,adb,serial,parts,"f")
     raw=run([adb,"-s",serial,"shell","stat -c %s "+shlex.quote(remote)],timeout=10).strip()
-    if not raw.isdecimal() or int(raw)>MAX_BYTES:raise ValueError("Tệp vượt 256 MiB hoặc không đọc được kích thước.")
+    if len(raw)>9 or not raw.isascii() or not raw.isdecimal() or int(raw)>MAX_BYTES:raise ValueError("Tệp vượt 256 MiB hoặc không đọc được kích thước.")
     target=Path(dest)
     if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
     fd,tmp=tempfile.mkstemp(prefix=".droiddesk-",dir=target.parent)
     os.close(fd)
     try:
-        run([adb,"-s",serial,"pull",remote,tmp],timeout=120)
-        if os.stat(tmp).st_size!=int(raw):raise ValueError("Kích thước đã thay đổi hoặc tải chưa đủ.")
+        # Remote head is a secondary bound; the host independently caps actual bytes.
+        # shell -T uses a non-PTY binary stream with shell exit status.
+        expected=int(raw)
+        command=f"head -c {expected+1} < {shlex.quote(remote)}"
+        with open(tmp,"wb") as sink:
+            count=stream([adb,"-s",serial,"shell","-T",command],sink,expected,120)
+        if count!=expected or os.stat(tmp).st_size!=expected:raise ValueError("Kích thước đã thay đổi hoặc tải chưa đủ.")
         if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
         os.replace(tmp,target)
     finally:
