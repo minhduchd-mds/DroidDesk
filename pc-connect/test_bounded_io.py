@@ -1,7 +1,7 @@
 import io,sys,unittest,tempfile
 from pathlib import Path
 from bounded_io import bounded_output,bounded_text,OutputLimitError
-from finder_core import download_shared,list_shared,MAX_BYTES,MAX_LIST_BYTES
+from finder_core import download_shared,list_shared,MAX_BYTES,MAX_LIST_BYTES,_LimitedSink
 
 class BoundedIOTests(unittest.TestCase):
     def cmd(self,code):
@@ -48,6 +48,24 @@ class FinderBudgetTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     download_shared(self.metadata(size),"adb","A",["Download","a.txt"],Path(d)/"target",
                                     stream=lambda *a: self.fail("must not start stream"))
+    def test_destination_sink_rejects_overrun(self):
+        with tempfile.TemporaryDirectory() as d:
+            dest=Path(d)/"target";dest.write_bytes(b"original")
+            def overrun(cmd,sink,limit,timeout):
+                sink.write(b"ab")
+                sink.write(b"cd")
+                return 4
+            with self.assertRaises(OutputLimitError):
+                download_shared(self.metadata("3"),"adb","A",["Download","a.txt"],dest,True,stream=overrun)
+            self.assertEqual(dest.read_bytes(),b"original")
+            self.assertEqual(list(Path(d).iterdir()),[dest])
+    def test_sink_zero_and_short_write(self):
+        sink=io.BytesIO()
+        with self.assertRaises(OutputLimitError):_LimitedSink(sink,0).write(b"x")
+        self.assertEqual(sink.getvalue(),b"")
+        class Short:
+            def write(self,data):return 0
+        with self.assertRaises(OSError):_LimitedSink(Short(),3).write(b"abc")
     def test_listing_budget(self):
         def capture(cmd,limit,timeout):
             self.assertEqual(limit,MAX_LIST_BYTES)
