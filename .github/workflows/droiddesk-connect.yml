@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v0172
+  group: droiddesk-connect-v0173
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.17.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.17.2 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.17.2 Compact Glass" --notes "Fix failed mapped table geometry test with adaptive compact controls, reserved catalog area and a tools menu. Existing 65px minimum and visible first row checks retained. Physical Mac and Android QA pending."
+          if gh release view connect-v0.17.3 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.17.3 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.17.3 Security Hotfix" --notes "Security hotfix: least privilege CI, strict bounded Finder downloads and directory reads, timeout and overflow regression tests. v0.17.2 geometry fix retained. Android v0.13 unchanged. Code-scanning closure and physical device checks pending."
