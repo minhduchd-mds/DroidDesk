@@ -17,3 +17,9 @@ def status_text(text,limit=160):
 
 def stacked_layout(width):
     return width < 960
+
+# Budget in Tk logical pixels. Retain full controls only when the table can fit.
+CATALOG_MIN=190
+FULL_MIN_HEIGHT=760
+def compact_controls(height,header,device,footer,full_controls):
+    return height < max(FULL_MIN_HEIGHT,header+device+footer+full_controls+CATALOG_MIN+36)
