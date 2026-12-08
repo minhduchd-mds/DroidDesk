@@ -249,10 +249,11 @@ class Dashboard:
             self.empty.set("Trạng thái tiến trình cục bộ; FPS là giới hạn cấu hình, không phải số đo." if rows else "Chưa có phiên · chọn Mở Desktop Android.")
         self.update_selection()
         self.audio_preview.set(status_text(h.audio_status.get(),65))
-        self.error_preview.set(status_text(h.error_text.get(),85))
+        self.error_preview.set(status_text(h.error_text.get(),65 if self.compact else 85))
         if self.error_preview.get():
             if not self.error_label.winfo_manager():self.error_label.pack(fill="x",before=self.status_label)
         else:self.error_label.pack_forget()
-        self.status_preview.set(status_text(h.status.get(),120))
+        self.status_preview.set(status_text(h.status.get(),95 if self.compact else 120))
+        self.schedule_layout()
         if self.tick_id is not None:h.after_cancel(self.tick_id)
         self.tick_id=h.after(500,self.tick)

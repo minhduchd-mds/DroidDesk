@@ -51,7 +51,7 @@ def configure_theme(root):
     style.configure("Vertical.TScrollbar",background=SURFACE,troughcolor=PANEL,bordercolor=PANEL,
         arrowcolor=MUTED,lightcolor=SURFACE,darkcolor=SURFACE)
     style.configure("TNotebook",background=PANEL,borderwidth=0,bordercolor=PANEL,lightcolor=PANEL,darkcolor=PANEL,tabmargins=0)
-    style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(12,5),borderwidth=0,bordercolor=BORDER,lightcolor=PANEL,darkcolor=PANEL,focuscolor=BLUE)
+    style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(12,4),borderwidth=0,bordercolor=BORDER,lightcolor=PANEL,darkcolor=PANEL,focuscolor=BLUE)
     style.map("TNotebook.Tab",background=[("selected",SURFACE),("active",BORDER)],foreground=[("selected",FG)])
     style.configure("TLabelframe",background=BG,bordercolor=BORDER)
     style.configure("TLabelframe.Label",background=BG,foreground=FG)
@@ -95,8 +95,8 @@ def icon(master,name,color=FG,size=19):
 
 def panel(parent,title,symbol="info"):
     outer=ttk.Frame(parent,style="Glass.TFrame")
-    inner=ttk.Frame(outer,style="Panel.TFrame",padding=(9,7))
-    inner.pack(fill="both",expand=True,padx=4,pady=4)
+    inner=ttk.Frame(outer,style="Panel.TFrame",padding=(9,6))
+    inner.pack(fill="both",expand=True,padx=3,pady=3)
     ttk.Label(inner,text=title,image=icon(parent,symbol,BLUE),compound="left",style="PanelTitle.TLabel").pack(anchor="w",pady=(0,5))
     return outer,inner
 
