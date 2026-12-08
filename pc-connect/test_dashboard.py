@@ -2,6 +2,8 @@ import unittest
 import tkinter as tk
 from dashboard_model import connection_counts, session_rows, catalog_summary
 from dashboard import Dashboard
+from catalog_table import visible_apps,can_open
+from glass_art import png
 from control_policy import action_state,selected_state,status_text,stacked_layout
 
 class Proc:
@@ -43,6 +45,19 @@ class ControlPolicyTests(unittest.TestCase):
         self.assertEqual(status_text("a\n b"),"a b")
         self.assertEqual(status_text("abcdefgh",5),"abcd…")
 
+class GlassCatalogTests(unittest.TestCase):
+    def test_catalog_scope(self):
+        c={"com.example.one":{"label":"Một","icon":""},"com.example.two":{"label":"Hai","icon":""}}
+        self.assertEqual(visible_apps(list(c),c,"hai","desktop"),["com.example.two"])
+        self.assertTrue(can_open("com.example.one","A","A",{"A":"device"},c,list(c),False,"desktop"))
+        self.assertFalse(can_open("com.example.one","B","A",{"B":"device"},c,list(c),False,"desktop"))
+        self.assertFalse(can_open("com.example.one","A","A",{"A":"device"},{},list(c),False,"desktop"))
+        self.assertFalse(can_open("com.example.one","A","A",{"A":"device"},c,list(c),True,"desktop"))
+    def test_png_signature(self):
+        b=png(2,2,lambda x,y:(0,0,0,255))
+        self.assertEqual(b[:8],b"\x89PNG\r\n\x1a\n")
+        self.assertTrue(b.endswith(b"IEND\xaeB\x60\x82"))
+
 class DashboardWidgetTests(unittest.TestCase):
     def test_real_widgets_and_actions_without_adb(self):
         try:root=tk.Tk()
@@ -60,11 +75,17 @@ class DashboardWidgetTests(unittest.TestCase):
             for name in ("device_changed","refresh","refresh_apps","pair_wifi","connect_wifi","test_connection","test_window",
                          "diagnose_usb","restart_adb","encoder_report","show_quality","recover_desktop","open_native_files",
                          "show_sessions","show_lifecycle","mirror","measure_resources","sample_resources","export_ultra_report","toggle_audio_only",
-                         "window_action","request_close_stream"):
+                         "window_action","request_close_stream","open_catalog_package"):
                 setattr(root,name,lambda *a,n=name,**k:calls.append((n,a)))
             view=Dashboard(root,{"Tablet":"1280x800"},("Máy tính","Điện thoại"),{"Cân bằng":{}})
             root.update_idletasks()
             self.assertFalse(view.primary.instate(["disabled"]))
+            pkg="com.example.app";root.packages=[pkg];root.catalog={pkg:{"label":"Test app","icon":""}}
+            view.tick();view.catalog_view.tree.selection_set(pkg);view.update_selection()
+            self.assertFalse(view.open_app_button.instate(["disabled"]))
+            view.open_app_button.invoke();self.assertEqual(calls[-1],("open_catalog_package",(pkg,)))
+            view.tabs.select(1);root.update_idletasks();view.update_selection()
+            self.assertTrue(view.open_app_button.instate(["disabled"]))
             view.primary.invoke()
             self.assertEqual(calls[-1][0],"recover_desktop")
             key=("A",root.desktop_package);root.processes[key]=(Proc(),None)
@@ -81,6 +102,7 @@ class DashboardWidgetTests(unittest.TestCase):
             self.assertTrue(view.end.instate(["disabled"]))
             self.assertIn("Đang đóng",view.primary.cget("text"))
             root.terminate_deadlines.clear();root.states={};root.processes={};view.tick()
+            self.assertFalse(view.catalog_view.tree.get_children())
             self.assertTrue(view.primary.instate(["disabled"]))
             self.assertFalse(view.tree.get_children())
         finally:
