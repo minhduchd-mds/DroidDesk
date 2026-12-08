@@ -83,6 +83,16 @@ class DashboardWidgetTests(unittest.TestCase):
             pkg="com.example.app";root.packages=[pkg];root.catalog={pkg:{"label":"Test app","icon":""}}
             view.tick();view.catalog_view.tree.selection_set(pkg);view.update_selection()
             self.assertFalse(view.open_app_button.instate(["disabled"]))
+            # Measure a mapped window, not merely hidden widget construction.
+            root.deiconify()
+            for w,h in ((1120,800),(1000,650)):
+                if root.winfo_screenwidth()<w or root.winfo_screenheight()<h+35:continue
+                root.geometry(f"{w}x{h}")
+                root.update_idletasks();root.update();root.update_idletasks()
+                self.assertLessEqual(view.primary.winfo_reqheight(),54)
+                self.assertGreaterEqual(view.catalog_view.tree.winfo_height(),65)
+                self.assertLessEqual(view.catalog_view.tree.winfo_rooty()+view.catalog_view.tree.winfo_height(),root.winfo_rooty()+root.winfo_height())
+                self.assertTrue(view.catalog_view.tree.bbox(pkg),"First app row must be visible without scrolling page")
             view.open_app_button.invoke();self.assertEqual(calls[-1],("open_catalog_package",(pkg,)))
             view.tabs.select(1);root.update_idletasks();view.update_selection()
             self.assertTrue(view.open_app_button.instate(["disabled"]))
