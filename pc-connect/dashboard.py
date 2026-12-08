@@ -141,9 +141,9 @@ class Dashboard:
         ttk.Button(actions,text="Xuất báo cáo",command=host.export_ultra_report).pack(side="right")
         footer=ttk.Frame(body);footer.pack(side="bottom",fill="x",pady=(8,0))
         audio=ttk.Frame(footer);audio.pack(fill="x")
-        self.device_button(audio,"Kết nối lại âm thanh",host.toggle_audio_only,symbol="refresh").pack(side="right",padx=(8,0))
-        self.device_button(audio,"Chiếu điện thoại",host.mirror,symbol="monitor").pack(side="right",padx=(8,0))
         self.open_app_button=ttk.Button(audio,text="Mở ứng dụng đã chọn",command=self.open_catalog_app,style="Primary.TButton",image=icon(audio,"play"),compound="left");self.open_app_button.pack(side="right",padx=(8,0))
+        self.device_button(audio,"Chiếu điện thoại",host.mirror,symbol="monitor").pack(side="right",padx=(8,0))
+        self.device_button(audio,"Kết nối lại âm thanh",host.toggle_audio_only,symbol="refresh").pack(side="right",padx=(8,0))
         self.audio_preview=tk.StringVar(master=host)
         self.status_preview=tk.StringVar(master=host)
         self.error_preview=tk.StringVar(master=host)
@@ -232,7 +232,7 @@ class Dashboard:
         self.end.state(["!disabled"] if allowed["close"] else ["disabled"])
         if hasattr(self,"open_app_button"):
             active=self.tabs.select()
-            self.open_app_button.state(["!disabled"] if active and self.tabs.index(active)==0 and self.catalog_view.can_open() else ["disabled"])
+            self.open_app_button.state(["!disabled"] if active and self.tabs.index(active)==0 and self.catalog_view.can_open() and (h.serial.get(),self.catalog_view.selected()) not in h.terminate_deadlines else ["disabled"])
     def tick(self):
         h=self.host
         if h.exiting:return
