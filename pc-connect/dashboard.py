@@ -4,7 +4,7 @@ from tkinter import ttk
 from connect_theme import BG,PANEL,SURFACE,BORDER,FG,MUTED,BLUE,GREEN,RED,FONT,configure_theme,panel,gradient_header,icon
 from catalog_table import CatalogTable
 from dashboard_model import connection_counts,session_rows,catalog_summary
-from control_policy import action_state,selected_state,session_alive,status_text,stacked_layout
+from control_policy import action_state,selected_state,session_alive,status_text,compact_controls,CATALOG_MIN
 
 class Dashboard:
     def __init__(self,host,profiles,audio_modes,performance):
@@ -12,9 +12,10 @@ class Dashboard:
         self.device_controls=[];self.tool_controls=[];self.tick_id=None
         configure_theme(host)
         body=ttk.Frame(host,padding=(16,12));body.pack(fill="both",expand=True)
-        body.columnconfigure(0,weight=1);body.rowconfigure(3,weight=1)
+        body.columnconfigure(0,weight=1);body.rowconfigure(3,weight=1,minsize=CATALOG_MIN)
+        self.body=body;self.compact=False;self.full_top_height=0;self.layout_job=None
         # Header, status and device line occupy only their natural compact height.
-        header=ttk.Frame(body);header.grid(row=0,column=0,sticky="ew",pady=(0,8))
+        header=ttk.Frame(body);self.header=header;header.grid(row=0,column=0,sticky="ew",pady=(0,8))
         self.hero=tk.Canvas(header,height=58,width=1,bg=BG,highlightthickness=0)
         self.hero.pack(side="left",fill="x",expand=True)
         self.hero.bind("<Configure>",lambda e:gradient_header(self.hero,e.width,e.height))
@@ -24,7 +25,7 @@ class Dashboard:
         for sty,symbol in (("Ready","check"),("Wait","clock"),("Offline","close")):
             b=ttk.Label(badges,style=sty+".TLabel",image=icon(badges,symbol,size=16),compound="left",text="—")
             b.pack(side="left",padx=(4,0));self.badges.append(b)
-        device=ttk.Frame(body);device.grid(row=1,column=0,sticky="ew",pady=(0,10))
+        device=ttk.Frame(body);self.device_row=device;device.grid(row=1,column=0,sticky="ew",pady=(0,10))
         ttk.Label(device,text="Thiết bị",image=icon(device,"phone"),compound="left").pack(side="left",padx=(0,9))
         host.devices=ttk.Combobox(device,textvariable=host.serial,state="readonly",width=22)
         host.devices.pack(side="left",fill="x",expand=True)
@@ -39,6 +40,7 @@ class Dashboard:
         right=ttk.Frame(top);right.grid(row=0,column=1,sticky="nsew",padx=(5,0))
         self.top=top
         outer,card=panel(left,"Kết nối & Công cụ ADB","link")
+        self.adb_card=outer
         outer.pack(fill="x",pady=(0,8))
         tools=ttk.Frame(card,style="Panel.TFrame");tools.pack(fill="x")
         for col in range(4):tools.columnconfigure(col,weight=1,uniform="tool")
@@ -68,8 +70,9 @@ class Dashboard:
         self.primary=ttk.Button(card,text="Mở Desktop Android  ›",command=host.recover_desktop,style="Primary.TButton",image=icon(card,"monitor","#ffffff",23),compound="left")
         self.primary.pack(fill="x")
         self.workspace_text=tk.StringVar(value="Mở môi trường Android trên máy tính.")
-        ttk.Label(card,textvariable=self.workspace_text,style="PanelMuted.TLabel",wraplength=350).pack(anchor="w",pady=(3,4))
-        quick=ttk.Frame(card,style="Panel.TFrame");quick.pack(fill="x")
+        self.workspace_hint=ttk.Label(card,textvariable=self.workspace_text,style="PanelMuted.TLabel",wraplength=350)
+        self.workspace_hint.pack(anchor="w",pady=(3,4))
+        quick=ttk.Frame(card,style="Panel.TFrame");self.quick=quick;quick.pack(fill="x")
         for col in range(2):quick.columnconfigure(col,weight=1,uniform="quick")
         for i,(label,fn,symbol,need) in enumerate((("Finder",host.open_native_files,"folder",True),("Phiên đang chạy",host.show_sessions,"layers",False),("Task Manager",host.show_lifecycle,"pulse",False),("Tác vụ nhanh",self.quick_actions,"grid",False))):
             btn=self.device_button(quick,label,fn,symbol=symbol) if need else self.tool_button(quick,label,fn,symbol=symbol)
@@ -116,7 +119,7 @@ class Dashboard:
         self.tree.configure(yscrollcommand=v.set);self.tree.pack(fill="both",expand=True)
         self.tree.bind("<<TreeviewSelect>>",lambda e:self.update_selection())
         self.tree.bind("<Double-1>",lambda e:self.selected_action("focus"))
-        footer=ttk.Frame(body);footer.grid(row=4,column=0,sticky="ew",pady=(8,0))
+        footer=ttk.Frame(body);self.footer=footer;footer.grid(row=4,column=0,sticky="ew",pady=(8,0))
         audio=ttk.Frame(footer);audio.pack(fill="x")
         self.open_app_button=ttk.Button(audio,text="Mở ứng dụng đã chọn",command=self.open_catalog_app,style="Primary.TButton",image=icon(audio,"play"),compound="left");self.open_app_button.pack(side="right",padx=(6,0))
         self.device_button(audio,"Chiếu điện thoại",host.mirror,symbol="monitor").pack(side="right",padx=(6,0))
@@ -130,7 +133,28 @@ class Dashboard:
         messages=ttk.Frame(details);messages.pack(side="left",fill="x",expand=True)
         self.error_label=ttk.Label(messages,textvariable=self.error_preview,style="Error.TLabel",wraplength=650)
         self.status_label=ttk.Label(messages,textvariable=self.status_preview,style="Muted.TLabel",wraplength=650);self.status_label.pack(fill="x")
+        body.bind("<Configure>",lambda e:self.schedule_layout())
         self.tick()
+        self.schedule_layout()
+    def schedule_layout(self):
+        if self.host.exiting or self.layout_job is not None:return
+        self.layout_job=self.host.after_idle(self.reflow_height)
+    def reflow_height(self):
+        self.layout_job=None
+        if self.host.exiting or not self.body.winfo_ismapped():return
+        height=self.body.winfo_height()
+        if height<2:return
+        if not self.compact:self.full_top_height=self.top.winfo_reqheight()
+        compact=compact_controls(height,self.header.winfo_reqheight(),self.device_row.winfo_reqheight(),
+                                 self.footer.winfo_reqheight(),self.full_top_height)
+        if compact==self.compact:return
+        self.compact=compact
+        if compact:
+            self.adb_card.pack_forget();self.quick.pack_forget();self.workspace_hint.pack_forget()
+        else:
+            self.adb_card.pack(fill="x",pady=(0,8),before=self.adb_card.master.winfo_children()[1])
+            self.workspace_hint.pack(anchor="w",pady=(3,4))
+            self.quick.pack(fill="x")
     def status_details(self):
         h=self.host
         win=tk.Toplevel(h);win.title("Trạng thái DroidDesk");win.geometry("720x420")
