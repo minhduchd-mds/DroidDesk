@@ -32,6 +32,7 @@ class Dashboard:
         host.devices.bind("<<ComboboxSelected>>",lambda e:host.device_changed())
         self.tool_button(device,"Làm mới",host.refresh,symbol="refresh").pack(side="left",padx=7)
         self.device_button(device,"Đồng bộ ứng dụng",host.refresh_apps,symbol="layers").pack(side="left")
+        ttk.Button(device,text="Công cụ",command=self.quick_actions,style="Glass.TButton",image=icon(device,"grid"),compound="left").pack(side="left",padx=(7,0))
         self.connection_label=ttk.Label(device,text="",style="Muted.TLabel");self.connection_label.pack(side="right",padx=5)
         # Keep the work surface and both columns visible; only tables scroll.
         top=ttk.Frame(body);top.grid(row=2,column=0,sticky="ew",pady=(0,10))
@@ -174,12 +175,24 @@ class Dashboard:
             self.open_catalog_app()
     def open_catalog_app(self):
         if self.tabs.select() and self.tabs.index(self.tabs.select())==0 and self.catalog_view.can_open():self.host.open_catalog_package(self.catalog_view.selected())
-    def quick_actions(self):
+    def build_tools_menu(self):
         h=self.host;menu=tk.Menu(h,tearoff=False)
-        for title,fn in (("Kết nối lại âm thanh",h.toggle_audio_only),("Đọc nhiệt / RAM",h.sample_resources),("Chiếu điện thoại",h.mirror),("Xuất báo cáo",h.export_ultra_report),("Chi tiết trạng thái",self.status_details)):
-            needs_device=title in ("Kết nối lại âm thanh","Đọc nhiệt / RAM","Chiếu điện thoại")
-            ready=h.states.get(h.serial.get())=="device" and not h.busy
+        ready=h.states.get(h.serial.get())=="device" and bool(h.adb and h.scrcpy) and not h.busy
+        for title,fn,needs_device in (
+            ("Ghép cặp Wi-Fi",h.pair_wifi,False),("Kết nối Wi-Fi",h.connect_wifi,False),
+            ("Kiểm tra kết nối",h.test_connection,True),("Kiểm tra cửa sổ",h.test_window,True),
+            ("Chẩn đoán USB / ADB",h.diagnose_usb,False),("Khởi động lại ADB",h.restart_adb,False),
+            ("Kiểm tra encoder",h.encoder_report,True),("Performance Lab",h.show_quality,False)):
+            menu.add_command(label=title,command=fn,state="normal" if (ready if needs_device else not h.busy) else "disabled")
+        menu.add_separator()
+        for title,fn,needs_device in (("Finder",h.open_native_files,True),("Phiên đang chạy",h.show_sessions,False),
+            ("Task Manager",h.show_lifecycle,False),("Kết nối lại âm thanh",h.toggle_audio_only,True),
+            ("Đọc nhiệt / RAM",h.sample_resources,True),("Chiếu điện thoại",h.mirror,True),
+            ("Xuất báo cáo",h.export_ultra_report,False),("Chi tiết trạng thái",self.status_details,False)):
             menu.add_command(label=title,command=fn,state="normal" if not needs_device or ready else "disabled")
+        return menu
+    def quick_actions(self):
+        h=self.host;menu=self.build_tools_menu()
         try:menu.tk_popup(h.winfo_pointerx(),h.winfo_pointery())
         finally:menu.grab_release()
     def device_button(self,parent,text,command,symbol="info",**kw):
