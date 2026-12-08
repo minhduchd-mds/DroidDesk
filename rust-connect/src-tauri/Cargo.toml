@@ -1,0 +1,12 @@
+[package]
+name = "droiddesk-connect"
+version.workspace = true
+edition.workspace = true
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+[dependencies]
+tauri = { version = "2", features = [] }
+droiddesk-core = { path = "../crates/core" }
+tokio = { version = "1", features = ["sync"] }
+serde = { version = "1", features = ["derive"] }
+rfd = "0.15"
