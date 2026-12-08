@@ -13,7 +13,7 @@ class CatalogTable:
         self.host=host;self.images={};self.serial=None;self.catalog_ref=None;self.signature=None
         self.sort_name=False;self.descending=False
         self.query=tk.StringVar(master=host)
-        self.tree=ttk.Treeview(parent,columns=("name",),show="tree headings",height=7,selectmode="browse")
+        self.tree=ttk.Treeview(parent,columns=("name",),show="tree headings",height=3,selectmode="browse")
         self.tree.heading("#0",text="Package",command=lambda:self.sort(False))
         self.tree.heading("name",text="Tên ứng dụng",command=lambda:self.sort(True))
         self.tree.column("#0",width=410,minwidth=140,stretch=True)
