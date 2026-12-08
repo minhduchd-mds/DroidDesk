@@ -14,9 +14,20 @@ def checked_remote(run,adb,serial,parts,kind):
     root=run([adb,"-s",serial,"shell","realpath /storage/emulated/0"],timeout=10).strip()
     if root not in ("/storage/emulated/0","/mnt/user/0/emulated/0","/mnt/runtime/default/emulated/0") or resolved!=root+"/"+"/".join(parts):raise ValueError("Đường dẫn không xác minh được trong vùng chia sẻ; không truy cập liên kết.")
     return path
-def list_shared(run,adb,serial,parts):
+MAX_LIST_BYTES=1024*1024
+MAX_METADATA_BYTES=16*1024
+def bounded_metadata(args,timeout=10):
+    return bounded_text(args,MAX_METADATA_BYTES,timeout)
+def list_shared(run,adb,serial,parts,*,capture=bounded_text):
     checked_remote(run,adb,serial,parts,"d")
-    return tuple(file_entries(run(listing_command(adb,serial,parts,k),timeout=15),parts) for k in ("d","f"))
+    results=[]
+    for kind in ("d","f"):
+        command=listing_command(adb,serial,parts,kind)
+        command.insert(4,"-T")
+        try:output=capture(command,MAX_LIST_BYTES,15)
+        except OutputLimitError as exc:raise ValueError("Thư mục quá lớn để hiển thị an toàn.") from exc
+        results.append(file_entries(output,parts))
+    return tuple(results)
 def download_shared(run,adb,serial,parts,dest,overwrite=False,*,stream=bounded_output):
     remote=checked_remote(run,adb,serial,parts,"f")
     raw=run([adb,"-s",serial,"shell","stat -c %s "+shlex.quote(remote)],timeout=10).strip()
