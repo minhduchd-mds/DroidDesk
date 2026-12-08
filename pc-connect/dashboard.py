@@ -46,7 +46,7 @@ class Dashboard:
             ("Ghép Wi-Fi",host.pair_wifi,False,"wifi"),("Kết nối Wi-Fi",host.connect_wifi,False,"wifi"),
             ("Test kết nối",host.test_connection,True,"link"),("Test cửa sổ",host.test_window,True,"monitor"),
             ("USB / ADB",host.diagnose_usb,False,"usb"),("Reset ADB",host.restart_adb,False,"refresh"),
-            ("Encoder",host.encoder_report,True,"film"),("Performance Lab",host.show_quality,False,"chart"))):
+            ("Encoder",host.encoder_report,True,"film"),("Perf. Lab",host.show_quality,False,"chart"))):
             btn=self.device_button(tools,label,fn,symbol=symbol) if need else self.tool_button(tools,label,fn,symbol=symbol)
             btn.grid(row=i//4,column=i%4,sticky="ew",padx=2,pady=2)
         outer,card=panel(left,"Hiển thị & Âm thanh","monitor")
@@ -98,7 +98,7 @@ class Dashboard:
         self.catalog_text=tk.StringVar(value="Chưa đồng bộ")
         ttk.Label(search,textvariable=self.catalog_text,style="PanelMuted.TLabel").pack(side="right")
         self.catalog_view.tree.bind("<<TreeviewSelect>>",lambda e:self.update_selection())
-        self.catalog_view.tree.bind("<Double-1>",lambda e:self.open_catalog_app())
+        self.catalog_view.tree.bind("<Double-1>",self.open_catalog_row)
         self.catalog_view.tree.bind("<Return>",lambda e:self.open_catalog_app())
         tabs.bind("<<NotebookTabChanged>>",lambda e:self.update_selection())
         actions=ttk.Frame(sessions,style="Panel.TFrame");actions.pack(side="bottom",fill="x",pady=(4,0))
@@ -128,8 +128,8 @@ class Dashboard:
         details=ttk.Frame(footer);details.pack(fill="x",pady=(3,0))
         ttk.Button(details,text="Chi tiết trạng thái",command=self.status_details,style="Glass.TButton").pack(side="right")
         messages=ttk.Frame(details);messages.pack(side="left",fill="x",expand=True)
-        ttk.Label(messages,textvariable=self.error_preview,style="Error.TLabel",wraplength=720).pack(fill="x")
-        ttk.Label(messages,textvariable=self.status_preview,style="Muted.TLabel",wraplength=720).pack(fill="x")
+        self.error_label=ttk.Label(messages,textvariable=self.error_preview,style="Error.TLabel",wraplength=650)
+        self.status_label=ttk.Label(messages,textvariable=self.status_preview,style="Muted.TLabel",wraplength=650);self.status_label.pack(fill="x")
         self.tick()
     def status_details(self):
         h=self.host
@@ -143,6 +143,11 @@ class Dashboard:
         ttk.Button(row,text="Làm mới",command=refresh).pack(side="left")
         ttk.Button(row,text="Sao chép",command=lambda:(win.clipboard_clear(),win.clipboard_append(body.get("1.0","end-1c")))).pack(side="right")
         refresh()
+    def open_catalog_row(self,event):
+        pkg=self.catalog_view.tree.identify_row(event.y)
+        if pkg:
+            self.catalog_view.tree.selection_set(pkg)
+            self.open_catalog_app()
     def open_catalog_app(self):
         if self.tabs.select() and self.tabs.index(self.tabs.select())==0 and self.catalog_view.can_open():self.host.open_catalog_package(self.catalog_view.selected())
     def quick_actions(self):
@@ -202,8 +207,11 @@ class Dashboard:
                 if key==selected:self.tree.selection_set(item)
             self.empty.set("Trạng thái tiến trình cục bộ; FPS là giới hạn cấu hình, không phải số đo." if rows else "Chưa có phiên · chọn Mở Desktop Android.")
         self.update_selection()
-        self.audio_preview.set(status_text(h.audio_status.get(),100))
-        self.error_preview.set(status_text(h.error_text.get(),100))
+        self.audio_preview.set(status_text(h.audio_status.get(),65))
+        self.error_preview.set(status_text(h.error_text.get(),85))
+        if self.error_preview.get():
+            if not self.error_label.winfo_manager():self.error_label.pack(fill="x",before=self.status_label)
+        else:self.error_label.pack_forget()
         self.status_preview.set(status_text(h.status.get(),120))
         if self.tick_id is not None:h.after_cancel(self.tick_id)
         self.tick_id=h.after(500,self.tick)
