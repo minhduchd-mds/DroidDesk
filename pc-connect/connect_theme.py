@@ -2,7 +2,8 @@
 import platform
 import tkinter as tk
 from tkinter import ttk
-BG="#091525"; PANEL="#122438"; SURFACE="#192e46"; BORDER="#304861"
+from glass_art import rounded_image,line_icon
+BG="#071321"; PANEL="#102338"; SURFACE="#19324b"; BORDER="#3a5671"
 FG="#edf4fc"; MUTED="#a5b8cc"; ACCENT="#2477e8"; BLUE="#82bfff"; GREEN="#8be1b7"; RED="#ffb2a7"
 FONT="Helvetica Neue" if platform.system()=="Darwin" else "Segoe UI" if platform.system()=="Windows" else "Arial"
 def configure_theme(root):
@@ -54,22 +55,63 @@ def configure_theme(root):
     style.map("TNotebook.Tab",background=[("selected",SURFACE),("active",BORDER)],foreground=[("selected",FG)])
     style.configure("TLabelframe",background=BG,bordercolor=BORDER)
     style.configure("TLabelframe.Label",background=BG,foreground=FG)
+    install_glass(root,style)
     return style
-def panel(parent,title):
-    outer=tk.Frame(parent,bg=BORDER,bd=0,highlightthickness=0)
-    inner=ttk.Frame(outer,style="Panel.TFrame",padding=(14,12))
-    inner.pack(fill="both",expand=True,padx=1,pady=1)
-    ttk.Label(inner,text=title,style="PanelTitle.TLabel").pack(anchor="w",pady=(0,8))
+def install_glass(root,style):
+    # Tk keeps the native button focus/keyboard semantics; only the border image changes.
+    cache={}
+    root._glass_assets=cache
+    def image(key,colors,radius=10):
+        cache[key]=rounded_image(root,*colors,radius=radius)
+        return cache[key]
+    states={
+        "Glass":(("#203b54","#102339","#55718b"),("#2c4b67","#1b344c","#81a7c8"),("#102337","#0e2032","#476783"),("#132539","#102033","#2d4154")),
+        "Primary":(("#1bb9fd","#0842e8","#62c9ff"),("#40caff","#215af5","#a7e5ff"),("#0878de","#0739be","#5d9ef2"),("#263e56","#18283c","#426079")),
+    }
+    for prefix,(normal,hover,pressed,disabled) in states.items():
+        name=prefix+".border"
+        style.element_create(name,"image",image(prefix,normal),
+            ("disabled",image(prefix+"disabled",disabled)),("pressed",image(prefix+"pressed",pressed)),
+            ("focus",image(prefix+"focus",hover)),("active",image(prefix+"hover",hover)),
+            border=12,sticky="nsew")
+        style.layout(prefix+".TButton",[(name,{"sticky":"nswe","children":[("Button.padding",{"sticky":"nswe","children":[("Button.label",{"sticky":"nswe"})]})]})])
+        style.configure(prefix+".TButton",padding=(10,7),font=(FONT,10),foreground=FG,anchor="center")
+        style.map(prefix+".TButton",foreground=[("disabled",MUTED),("!disabled",FG)])
+    style.configure("Primary.TButton",font=(FONT,14,"bold"),padding=(12,12))
+    bg=image("card",("#19334a",PANEL,BORDER),14)
+    style.element_create("Glass.card","image",bg,border=16,sticky="nsew")
+    style.layout("Glass.TFrame",[("Glass.card",{"sticky":"nswe"})])
+    for tag,color in (("Ready","#8ee6a9"),("Wait","#8dcbff"),("Offline","#b6c4d5")):
+        badge=image(tag,("#19374a","#102236",BORDER))
+        style.element_create(tag+".badge","image",badge,border=12,sticky="nsew")
+        style.layout(tag+".TLabel",[(tag+".badge",{"sticky":"nswe","children":[("Label.padding",{"sticky":"nswe","children":[("Label.label",{"sticky":"nswe"})]})]})])
+        style.configure(tag+".TLabel",foreground=color,font=(FONT,10),padding=(9,6))
+    return cache
+
+def icon(master,name,color=FG,size=19):
+    root=master._root();cache=root._glass_assets;key=(name,color,size)
+    if key not in cache:cache[key]=line_icon(root,name,color,size)
+    return cache[key]
+
+def panel(parent,title,symbol="info"):
+    outer=ttk.Frame(parent,style="Glass.TFrame")
+    inner=ttk.Frame(outer,style="Panel.TFrame",padding=(10,8))
+    inner.pack(fill="both",expand=True,padx=5,pady=5)
+    ttk.Label(inner,text=title,image=icon(parent,symbol,BLUE),compound="left",style="PanelTitle.TLabel").pack(anchor="w",pady=(0,6))
     return outer,inner
+
 def gradient_header(canvas,width,height):
     canvas.delete("hero")
     if width<2 or height<2:return
-    for i in range(64):
-        t=i/63
-        c=tuple(round(a+(b-a)*t) for a,b in zip((12,27,46),(21,54,93)))
-        canvas.create_rectangle(i*width/64,0,(i+1)*width/64+1,height,fill="#%02x%02x%02x"%c,outline="",tags="hero")
-    canvas.create_rectangle(20,19,66,65,fill=ACCENT,outline="#69a8ff",width=1,tags="hero")
-    canvas.create_rectangle(30,30,56,47,outline="#ffffff",width=2,tags="hero")
-    canvas.create_line(43,47,43,54,34,54,52,54,fill="#ffffff",width=2,tags="hero")
-    canvas.create_text(82,29,text="DroidDesk Connect",font=(FONT,23,"bold"),fill=FG,anchor="w",tags="hero")
-    canvas.create_text(83,56,text="Android Desktop  ·  USB / Wi-Fi  ·  All-in-One",font=(FONT,11),fill="#c0d4ea",anchor="w",tags="hero")
+    for i in range(80):
+        t=i/79
+        c=tuple(round(a+(b-a)*t) for a,b in zip((7,19,34),(12,44,82)))
+        canvas.create_rectangle(i*width/80,0,(i+1)*width/80+1,height,fill="#%02x%02x%02x"%c,outline="",tags="hero")
+    canvas.create_polygon(width*.45,height,width*.78,0,width,0,width,height,fill="#123760",outline="",tags="hero")
+    canvas.create_line(width*.44,height,width*.62,height*.48,width*.79,0,fill="#2387c8",width=2,smooth=True,tags="hero")
+    root=canvas._root();cache=root._glass_assets
+    if "logo" not in cache:cache["logo"]=rounded_image(root,"#26c3ff","#0749df","#6dcfff",radius=12,w=54,h=54)
+    canvas.create_image(38,height/2,image=cache["logo"],tags="hero")
+    canvas.create_image(38,height/2,image=icon(canvas,"android","#ffffff",35),tags="hero")
+    canvas.create_text(77,height/2-13,text="DroidDesk Connect · All-in-One",font=(FONT,22,"bold"),fill=FG,anchor="w",tags="hero")
+    canvas.create_text(78,height/2+15,text="Ứng dụng Android đa năng  ·  Windows / macOS  ·  USB / Wi-Fi",font=(FONT,10),fill="#c0d4ea",anchor="w",tags="hero")
