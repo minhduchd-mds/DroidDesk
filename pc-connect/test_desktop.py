@@ -35,18 +35,20 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(len(e),50);self.assertEqual(e[0][1],"5")
     def fake(self,data=b"abc",resolved="/storage/emulated/0/Download/a.txt"):
         def run(cmd,**kw):
-            if "pull" in cmd:Path(cmd[-1]).write_bytes(data);return ""
             if cmd[-1]=="realpath /storage/emulated/0":return "/storage/emulated/0\n"
             if "realpath" in cmd[-1]:return resolved+"\n"
             if cmd[-1].startswith("stat"):return str(len(data))
             raise AssertionError(cmd)
         return run
+    def fake_stream(self,cmd,sink,limit,timeout):
+        self.assertIn("-T",cmd);self.assertEqual(limit,3)
+        sink.write(b"abc");return 3
     def test_download(self):
         with tempfile.TemporaryDirectory() as tmp:
             p=Path(tmp)/"a.txt"
-            self.assertEqual(download_shared(self.fake(),"adb","A",["Download","a.txt"],p),"a.txt")
+            self.assertEqual(download_shared(self.fake(),"adb","A",["Download","a.txt"],p,stream=self.fake_stream),"a.txt")
             self.assertEqual(p.read_bytes(),b"abc")
-            with self.assertRaises(FileExistsError):download_shared(self.fake(),"adb","A",["Download","a.txt"],p)
+            with self.assertRaises(FileExistsError):download_shared(self.fake(),"adb","A",["Download","a.txt"],p,stream=self.fake_stream)
     def test_scope(self):
         with self.assertRaises(ValueError):checked_remote(self.fake(resolved="/data/private"),"adb","A",["Download","a.txt"],"f")
         with self.assertRaises(ValueError):checked_remote(self.fake(),"adb","A",["Download",".."],"f")
