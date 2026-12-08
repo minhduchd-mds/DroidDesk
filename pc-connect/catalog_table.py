@@ -2,7 +2,7 @@
 import tkinter as tk
 from tkinter import ttk
 from app_catalog import PKG,app_title,app_order
-from connect_theme import PANEL,SURFACE,icon
+from connect_theme import PANEL,SURFACE,MUTED,FONT,icon
 def visible_apps(packages,catalog,query,desktop,sort_name=True,descending=False):
     items=[p for p in app_order(packages,catalog,query) if PKG.fullmatch(p) and p!=desktop]
     return sorted(items,key=lambda p:(app_title(catalog,p).casefold(),p) if sort_name else p.casefold(),reverse=descending)
@@ -21,6 +21,7 @@ class CatalogTable:
         self.tree.tag_configure("even",background=PANEL);self.tree.tag_configure("odd",background=SURFACE)
         scroll=ttk.Scrollbar(parent,orient="vertical",command=self.tree.yview);scroll.pack(side="right",fill="y")
         self.tree.configure(yscrollcommand=scroll.set);self.tree.pack(fill="both",expand=True)
+        self.empty=tk.Label(self.tree,text="",font=(FONT,-14),fg=MUTED,bg=PANEL,bd=0)
         self.query.trace_add("write",lambda *_:self.refresh())
     def sort(self,name):
         self.descending=not self.descending if self.sort_name==name else False;self.sort_name=name;self.refresh()
@@ -38,6 +39,11 @@ class CatalogTable:
         if self.serial!=serial or self.catalog_ref is not h.catalog:
             self.serial=serial;self.catalog_ref=h.catalog;self.images.clear();self.signature=None
         items=visible_apps(h.packages,h.catalog,self.query.get(),h.desktop_package,self.sort_name,self.descending) if valid else []
+        if items:self.empty.place_forget()
+        else:
+            message="Kết nối điện thoại để tải ứng dụng." if h.states.get(serial)!="device" else "Đồng bộ ứng dụng để hiển thị danh sách." if not valid else "Không có ứng dụng phù hợp." if self.query.get().strip() else "Chưa có ứng dụng trong danh sách."
+            self.empty.configure(text=message)
+            self.empty.place(relx=.5,rely=.5,anchor="center")
         sig=(serial,tuple(items),id(h.catalog))
         if sig==self.signature:return
         old=self.selected();self.signature=sig
