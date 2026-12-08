@@ -57,7 +57,7 @@ def bounded_output(args,sink,limit,timeout,*,input_data=None,diagnostics=False):
         if stderr is not None:stderr.finish()
         if code!=0:
             detail=stderr.tail().decode("utf-8","replace").strip() if stderr is not None else ""
-            raise RuntimeError(detail[:1000] or "ADB không hoàn tất truyền dữ liệu.")
+            raise RuntimeError(detail[-1000:] or "ADB không hoàn tất truyền dữ liệu.")
         return count
     finally:
         stop.set()
