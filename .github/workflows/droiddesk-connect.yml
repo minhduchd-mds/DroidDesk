@@ -9,7 +9,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: droiddesk-connect-v0170
+  group: droiddesk-connect-v0171
   cancel-in-progress: false
 jobs:
   package:
@@ -65,5 +65,5 @@ jobs:
         run: |
           cd dist
           sha256sum *.zip > SHA256SUMS.txt
-          if gh release view connect-v0.17.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
-          gh release create connect-v0.17.0 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.17.0 Glass Control Center" --notes "Reference-driven navy glass Control Center, rounded gradient buttons, custom outline icons, real Android catalog with validated direct launch, live session tab and audio recovery. Android v0.13 compatible. Physical device and macOS visual QA pending."
+          if gh release view connect-v0.17.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create connect-v0.17.1 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Connect v0.17.1 Compact Glass" --notes "UI hotfix from real Mac feedback: compact rounded controls, readable typography, smaller header/status, fixed resizable app table, no page scroll, explicit empty states. Existing official engine and APK v0.13 unchanged. Mapped widget geometry tested when supported; physical visual QA pending."
