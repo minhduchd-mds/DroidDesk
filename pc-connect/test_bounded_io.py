@@ -1,6 +1,8 @@
-import io,sys,unittest,tempfile
+import io,sys,unittest,tempfile,subprocess
 from pathlib import Path
-from bounded_io import bounded_output,bounded_text,OutputLimitError
+from bounded_io import bounded_output,bounded_text,bounded_command,COMMAND_LIMIT,OutputLimitError
+from log_tail import LogTail,LOG_LIMIT
+from ultra_engine import read_log_tail
 from finder_core import download_shared,list_shared,MAX_BYTES,MAX_LIST_BYTES,_LimitedSink
 
 class BoundedIOTests(unittest.TestCase):
@@ -73,3 +75,37 @@ class FinderBudgetTests(unittest.TestCase):
             raise OutputLimitError("oversize")
         with self.assertRaisesRegex(ValueError,"Thư mục quá lớn"):
             list_shared(self.metadata(),"adb","A",["Download"],capture=capture)
+
+class CommandAndLogBudgetTests(unittest.TestCase):
+    def cmd(self,code):
+        return [sys.executable,"-c",code]
+    def test_stdout_limit(self):
+        with self.assertRaises(OutputLimitError):
+            bounded_command(self.cmd(f"import sys;sys.stdout.buffer.write(b'x'*{COMMAND_LIMIT+1})"),10)
+    def test_pair_input_and_separate_stderr(self):
+        self.assertEqual(bounded_command(self.cmd("import sys;sys.stderr.write('diagnostic');print(sys.stdin.read().strip())"),5,"123456\n"),"123456\n")
+        with self.assertRaisesRegex(RuntimeError,"failure marker"):
+            bounded_command(self.cmd("import sys;sys.stderr.write('x'*100000+'failure marker');sys.exit(1)"),5)
+    def test_input_limit(self):
+        with self.assertRaises(ValueError):bounded_command(self.cmd("pass"),5,"x"*4097)
+    def test_tail_truncates_and_reports(self):
+        log=LogTail(8)
+        log.append(b"012345");log.append(b"6789")
+        self.assertEqual(log.tail(),b"23456789")
+        self.assertEqual(log.tail(0),b"")
+        self.assertEqual(read_log_tail(log,4),"6789")
+        log.append(b"abcdefghijklmnop")
+        self.assertEqual(log.tail(),b"ijklmnop")
+    def test_real_long_running_output_no_disk_spool(self):
+        log=LogTail()
+        proc=subprocess.Popen(self.cmd("import sys;sys.stdout.buffer.write(b'x'*1000000+b'END')"),stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        try:
+            log.attach(proc.stdout)
+            self.assertEqual(proc.wait(timeout=10),0)
+            log.finish(timeout=2)
+            self.assertEqual(len(log.tail()),LOG_LIMIT)
+            self.assertTrue(log.tail().endswith(b"END"))
+        finally:
+            if proc.poll() is None:proc.kill()
+            proc.wait(timeout=5)
+            log.finish(timeout=1);log.close()
