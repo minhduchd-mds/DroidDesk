@@ -59,14 +59,17 @@ class Dashboard:
         outer,card=panel(left,"Kết nối & Công cụ ADB","link")
         outer.pack(fill="x",pady=(0,10))
         tools=ttk.Frame(card,style="Panel.TFrame");tools.pack(fill="x")
+        self.tool_grid=tools;self.tool_buttons=[];self.tool_cols=None
         for i in range(4):tools.columnconfigure(i,weight=1,uniform="tool")
         for i,(label,fn,need,symbol) in enumerate((
-            ("Ghép cặp Wi-Fi",host.pair_wifi,False,"wifi"),("Kết nối Wi-Fi",host.connect_wifi,False,"wifi"),
-            ("Kiểm tra kết nối",host.test_connection,True,"link"),("Kiểm tra cửa sổ",host.test_window,True,"monitor"),
-            ("Chẩn đoán\nUSB / ADB",host.diagnose_usb,False,"usb"),("Khởi động lại ADB",host.restart_adb,False,"refresh"),
-            ("Kiểm tra encoder",host.encoder_report,True,"film"),("Performance Lab",host.show_quality,False,"chart"))):
+            ("Ghép cặp\nWi-Fi",host.pair_wifi,False,"wifi"),("Kết nối\nWi-Fi",host.connect_wifi,False,"wifi"),
+            ("Kiểm tra\nkết nối",host.test_connection,True,"link"),("Kiểm tra\ncửa sổ",host.test_window,True,"monitor"),
+            ("Chẩn đoán\nUSB / ADB",host.diagnose_usb,False,"usb"),("Khởi động\nlại ADB",host.restart_adb,False,"refresh"),
+            ("Kiểm tra\nencoder",host.encoder_report,True,"film"),("Performance\nLab",host.show_quality,False,"chart"))):
             btn=self.device_button(tools,label,fn,symbol=symbol) if need else self.tool_button(tools,label,fn,symbol=symbol)
+            self.tool_buttons.append(btn)
             btn.grid(row=i//4,column=i%4,sticky="ew",padx=3,pady=3)
+        tools.bind("<Configure>",lambda e:self.reflow_tools(e.width))
         outer,card=panel(left,"Hiển thị & Âm thanh","monitor")
         outer.pack(fill="x",pady=(0,10))
         fields=ttk.Frame(card,style="Panel.TFrame");fields.pack(fill="x")
@@ -89,7 +92,7 @@ class Dashboard:
         ttk.Label(card,textvariable=self.workspace_text,style="PanelMuted.TLabel",wraplength=290).pack(anchor="w",pady=(5,6))
         quick=ttk.Frame(card,style="Panel.TFrame");quick.pack(fill="x")
         for i in range(2):quick.columnconfigure(i,weight=1,uniform="quick")
-        for i,(label,fn,symbol,need) in enumerate((("Tệp trên điện thoại",host.open_native_files,"folder",True),("Phiên đang chạy",host.show_sessions,"layers",False),("Task Manager",host.show_lifecycle,"pulse",False),("Tác vụ nhanh",self.quick_actions,"grid",False))):
+        for i,(label,fn,symbol,need) in enumerate((("Tệp trên\nđiện thoại",host.open_native_files,"folder",True),("Phiên\nđang chạy",host.show_sessions,"layers",False),("Task Manager",host.show_lifecycle,"pulse",False),("Tác vụ nhanh",self.quick_actions,"grid",False))):
             btn=self.device_button(quick,label,fn,symbol=symbol) if need else self.tool_button(quick,label,fn,symbol=symbol)
             btn.grid(row=i//2,column=i%2,padx=2,pady=2,sticky="ew")
         outer,card=panel(right,"Đo lường & Hiệu năng","chart")
@@ -154,6 +157,13 @@ class Dashboard:
         # Bind scrolling inside static panels, but not controls with their own wheel behavior.
         self.bind_panel_scroll(content)
         self.tick()
+    def reflow_tools(self,width):
+        if width<2:return
+        cols=4 if width>=500 else 2
+        if cols==self.tool_cols:return
+        self.tool_cols=cols
+        for i in range(4):self.tool_grid.columnconfigure(i,weight=1 if i<cols else 0,uniform="tool" if i<cols else "")
+        for i,b in enumerate(self.tool_buttons):b.grid_configure(row=i//cols,column=i%cols)
     def reflow(self,width):
         if width<2:return
         stacked=stacked_layout(width)
@@ -189,11 +199,13 @@ class Dashboard:
         ttk.Button(row,text="Sao chép",command=lambda:(win.clipboard_clear(),win.clipboard_append(body.get("1.0","end-1c")))).pack(side="right")
         refresh()
     def open_catalog_app(self):
-        if self.catalog_view.can_open():self.host.open_catalog_package(self.catalog_view.selected())
+        if self.tabs.select() and self.tabs.index(self.tabs.select())==0 and self.catalog_view.can_open():self.host.open_catalog_package(self.catalog_view.selected())
     def quick_actions(self):
         h=self.host;menu=tk.Menu(h,tearoff=False)
         for title,fn in (("Kết nối lại âm thanh",h.toggle_audio_only),("Đọc nhiệt / RAM",h.sample_resources),("Chiếu điện thoại",h.mirror),("Xuất báo cáo",h.export_ultra_report),("Chi tiết trạng thái",self.status_details)):
-            menu.add_command(label=title,command=fn)
+            needs_device=title in ("Kết nối lại âm thanh","Đọc nhiệt / RAM","Chiếu điện thoại")
+            ready=h.states.get(h.serial.get())=="device" and not h.busy
+            menu.add_command(label=title,command=fn,state="normal" if not needs_device or ready else "disabled")
         try:menu.tk_popup(h.winfo_pointerx(),h.winfo_pointery())
         finally:menu.grab_release()
     def device_button(self,parent,text,command,symbol="info",**kw):
@@ -218,7 +230,9 @@ class Dashboard:
         h=self.host;allowed=selected_state(key,h.serial.get(),h.processes,h.terminate_deadlines,h.busy)
         self.focus.state(["!disabled"] if allowed["focus"] else ["disabled"])
         self.end.state(["!disabled"] if allowed["close"] else ["disabled"])
-        self.open_app_button.state(["!disabled"] if self.tabs.index(self.tabs.select())==0 and self.catalog_view.can_open() else ["disabled"])
+        if hasattr(self,"open_app_button"):
+            active=self.tabs.select()
+            self.open_app_button.state(["!disabled"] if active and self.tabs.index(active)==0 and self.catalog_view.can_open() else ["disabled"])
     def tick(self):
         h=self.host
         if h.exiting:return
