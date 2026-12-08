@@ -1,7 +1,7 @@
 """Ultra release diagnostics and explicit isolated Lab validation."""
 import os,subprocess,sys
 from pathlib import Path
-APP_VERSION="0.16.0"
+APP_VERSION="0.17.0"
 LAB_VERSION="5.0.1-ddlab.2"
 def clean_engine_env(adb=None):
     env=os.environ.copy()
