@@ -190,7 +190,7 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.17.3 · Android Desktop")
+        self.title("DroidDesk Connect 0.17.4 · Android Desktop")
         self.geometry(f"{min(1400,self.winfo_screenwidth()-60)}x{min(960,self.winfo_screenheight()-90)}")
         self.minsize(min(1000,self.winfo_screenwidth()-60),min(650,self.winfo_screenheight()-90))
         self.configure(bg="#172333")
