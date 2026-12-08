@@ -105,13 +105,11 @@ def gradient_header(canvas,width,height):
     if width<2 or height<2:return
     for i in range(80):
         t=i/79
-        c=tuple(round(a+(b-a)*t) for a,b in zip((7,19,34),(12,44,82)))
+        c=tuple(round(a+(b-a)*t) for a,b in zip((11,23,38),(17,41,70)))
         canvas.create_rectangle(i*width/80,0,(i+1)*width/80+1,height,fill="#%02x%02x%02x"%c,outline="",tags="hero")
-    canvas.create_polygon(width*.45,height,width*.78,0,width,0,width,height,fill="#123760",outline="",tags="hero")
-    canvas.create_line(width*.44,height,width*.62,height*.48,width*.79,0,fill="#2387c8",width=2,smooth=True,tags="hero")
     root=canvas._root();cache=root._glass_assets
-    if "logo" not in cache:cache["logo"]=rounded_image(root,"#26c3ff","#0749df","#6dcfff",radius=12,w=54,h=54)
-    canvas.create_image(38,height/2,image=cache["logo"],tags="hero")
-    canvas.create_image(38,height/2,image=icon(canvas,"android","#ffffff",35),tags="hero")
-    canvas.create_text(77,height/2-13,text="DroidDesk Connect · All-in-One",font=(FONT,22,"bold"),fill=FG,anchor="w",tags="hero")
-    canvas.create_text(78,height/2+15,text="Ứng dụng Android đa năng  ·  Windows / macOS  ·  USB / Wi-Fi",font=(FONT,-13),fill="#c0d4ea",anchor="w",tags="hero")
+    if "logo" not in cache:cache["logo"]=rounded_image(root,"#36b9ff","#1255dd","#6dcfff",radius=10,w=44,h=44)
+    canvas.create_image(28,height/2,image=cache["logo"],tags="hero")
+    canvas.create_image(28,height/2,image=icon(canvas,"android","#ffffff",30),tags="hero")
+    canvas.create_text(58,height/2-10,text="DroidDesk Connect · All-in-One",font=(FONT,-23,"bold"),fill=FG,anchor="w",tags="hero")
+    canvas.create_text(59,height/2+15,text="Android Desktop  ·  Windows / macOS  ·  USB / Wi-Fi",font=(FONT,-13),fill="#c0d4ea",anchor="w",tags="hero")
