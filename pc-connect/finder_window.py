@@ -4,7 +4,7 @@ from tkinter import ttk,filedialog,messagebox
 from pathlib import Path
 from desktop_design import BG,PANEL,FG,MUTED
 from workspace_core import FOLDERS
-from finder_core import list_shared,download_shared
+from finder_core import list_shared,download_shared,bounded_metadata
 from file_transfer import upload_shared
 
 class FinderWindow:
@@ -72,7 +72,7 @@ class FinderWindow:
         self.render([],[]);self.note.set("Đang đọc thư mục…")
         def work():
             try:
-                d,f=list_shared(self.host.run_tool,self.host.adb,serial,parts)
+                d,f=list_shared(bounded_metadata,self.host.adb,serial,parts)
                 return d,f,None
             except Exception as exc:return [],[],str(exc)
         def done(result):
@@ -97,7 +97,7 @@ class FinderWindow:
         overwrite=Path(dest).exists()
         if overwrite and not messagebox.askyesno("Ghi đè","Thay thế tệp đích đã chọn?",parent=self.win):return
         if self.host.serial.get()!=serial or self.host.states.get(serial)!="device":return
-        def work():return download_shared(self.host.run_tool,self.host.adb,serial,parts,dest,overwrite)
+        def work():return download_shared(bounded_metadata,self.host.adb,serial,parts,dest,overwrite)
         def done(name):self.host.status.set("Đã lưu bản sao: "+name)
         self.host.submit(work,done)
 
