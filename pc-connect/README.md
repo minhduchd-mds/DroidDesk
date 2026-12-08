@@ -1,7 +1,6 @@
-# DroidDesk Connect v0.17.1 — Compact Glass
-User feedback from actual macOS v0.17.0: tiny labels, excessive button heights, header decoration, whitespace and hidden app table. 
-Fix image-element padding and intrinsic dimensions; compact controls and status chips, readable pixel-based fonts, two aligned columns, a flexible table region with only table scrollbar, and a shorter footer. Empty catalog gives a useful message rather than a blank panel. No fake device/app data. The catalog and app action remain a utility inside Connect, never a separate PC Desktop or Launcher. 
-Close old Connect, extract new ZIP, keep Android APK v0.13.0. Check the table header and rows are visible at startup, resize, connect USB, sync actual apps, choose a row, launch and test Desktop/audio. Test empty state and status details. Existing Android engine and lifecycle unchanged. 
-CI verifies mapped Tk geometry when screen supports 1120x800 / 1000x650, including visible row and primary button requested height, in addition to previous state/dispatch tests. This is not a visual comparison or physical MacBook/phone test. True OS blur is not implemented.
+# v0.17.2 — Compact Glass geometry fix
+CI v0.17.1 failed on Windows (11px table) and macOS ARM64 (22px table), below the 65px assertion. Do not lower or remove that test. Root cause: fixed-height control panels used too much vertical space on mapped windows. Allocate minimum 190 logical pixels to catalog panel, adapt to actual window and fixed chrome height; on short windows collapse ADB and secondary shortcut panels into the always-available Công cụ menu. Retain Desktop Android, display/audio and performance controls. Restore full panel order on a taller window. Compact status previews keep the full text in Chi tiết trạng thái.
+Unit test height policy, mapped 1120x800 / 1000x650 resize roundtrip (where screen supports sizes), visible row, 65px table minimum and 54px primary button maximum, menu dispatch and offline gating. Print actual geometry in CI. The APK and streaming engine are unchanged; no separate PC Launcher. Physical visual/audio testing is still required. 
+Use a fresh ZIP; keep Android v0.13.0. At short heights use Công cụ to access ADB, Wi-Fi, Finder, task manager and Performance Lab.
 
-[Technical notes](../docs/BATCH-16-COMPACT-GLASS.md)
+[Technical notes](../docs/BATCH-17-GEOMETRY-FIX.md)
