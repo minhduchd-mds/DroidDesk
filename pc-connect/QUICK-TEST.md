@@ -1,8 +1,6 @@
-# DroidDesk Connect v0.16.0
-Extract full ZIP into a new directory; close older Connect. Keep APK v0.13.0.
-- Select the authorized device, choose Cân bằng and Máy tính/AAC, click Mở Desktop Android.
-- Main action remains at the top; use Android Dock/app drawer to open apps. No PC Launcher.
-- Tổng quan has display/audio and resource settings and owned-session list. Công cụ & Chẩn đoán has Wi-Fi, ADB, encoder and Performance Lab.
-- For audio changes or silent playback use Kết nối lại âm thanh. Check host volume/output, unlock phone. Read Chi tiết trạng thái and copy the message if needed.
-- Select session to focus or confirm close. Closing is not Force Stop. Save work first; no repeated close while ending.
-- Scroll if needed, narrow view stacks settings. Physical QA remains required.
+# DroidDesk Connect v0.17.0 — Glass Control Center
+Extract the complete new ZIP. Keep APK v0.13.0. Close previous Connect before starting.
+- Main screen follows the supplied dark-blue reference: original rounded gradient artwork, rounded card borders, outline icons, connection chips, ADB tools and display/audio at left, Desktop and resource controls at right, app/package table below. Native Tk controls and OS title bar remain; no true background blur or exact pixel match.
+- The app table is a device-scoped catalog inside the control panel, not a second desktop or Launchpad. Labels and icons come from Android. Missing icon uses a neutral fallback; missing verified catalog prevents direct launch. Filter by package or label, click headers to sort, select and press Mở ứng dụng đã chọn. Existing launch engine checks resource limits and session lifecycle. No fake catalog items.
+- Android Desktop remains the only workspace. Use the live session tab for focus and confirmed close. Reconnect audio without closing desktop. All existing official engine, audio and lifecycle safeguards remain.
+- Visual QA: check real Mac Intel layout, contrast and keyboard navigation; resize to narrow window, check tool wrapping; select device and sync app table, verify actual icons and labels; switch devices and confirm no stale entries; open Desktop, launch app, test audio recovery and close. Unit tests and packaged executable checks do not certify physical behavior.
