@@ -48,13 +48,14 @@ def download_shared(run,adb,serial,parts,dest,overwrite=False,*,stream=bounded_o
     target=Path(dest)
     if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
     fd,tmp=tempfile.mkstemp(prefix=".droiddesk-",dir=target.parent)
-    os.close(fd)
     try:
         # Remote head is a secondary bound; the host independently caps actual bytes.
         # shell -T uses a non-PTY binary stream with shell exit status.
         expected=int(raw)
         command=f"head -c {expected+1} < {shlex.quote(remote)}"
-        with open(tmp,"wb") as sink:
+        # Keep the original secure descriptor rather than reopening by path.
+        with os.fdopen(fd,"wb") as sink:
+            fd=None
             limited=_LimitedSink(sink,expected)
             count=stream([adb,"-s",serial,"shell","-T",command],limited,expected,120)
             if limited.remaining:raise ValueError("Tải chưa đủ dữ liệu.")
@@ -62,5 +63,6 @@ def download_shared(run,adb,serial,parts,dest,overwrite=False,*,stream=bounded_o
         if target.exists() and not overwrite:raise FileExistsError("Tệp đích đã tồn tại.")
         os.replace(tmp,target)
     finally:
+        if fd is not None:os.close(fd)
         if os.path.exists(tmp):os.unlink(tmp)
     return target.name
