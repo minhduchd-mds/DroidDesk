@@ -48,6 +48,16 @@ class FinderBudgetTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     download_shared(self.metadata(size),"adb","A",["Download","a.txt"],Path(d)/"target",
                                     stream=lambda *a: self.fail("must not start stream"))
+    def test_destination_sink_rejects_overrun(self):
+        with tempfile.TemporaryDirectory() as d:
+            dest=Path(d)/"target"
+            def overrun(cmd,sink,limit,timeout):
+                sink.write(b"abcd")
+                return 4
+            with self.assertRaises(OutputLimitError):
+                download_shared(self.metadata("3"),"adb","A",["Download","a.txt"],dest,True,stream=overrun)
+            self.assertFalse(dest.exists())
+            self.assertEqual(list(Path(d).iterdir()),[])
     def test_listing_budget(self):
         def capture(cmd,limit,timeout):
             self.assertEqual(limit,MAX_LIST_BYTES)
