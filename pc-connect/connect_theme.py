@@ -50,8 +50,8 @@ def configure_theme(root):
     style.map("Treeview.Heading",background=[("active","#294763")])
     style.configure("Vertical.TScrollbar",background=SURFACE,troughcolor=PANEL,bordercolor=PANEL,
         arrowcolor=MUTED,lightcolor=SURFACE,darkcolor=SURFACE)
-    style.configure("TNotebook",background=BG,borderwidth=0)
-    style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(12,5),borderwidth=0)
+    style.configure("TNotebook",background=PANEL,borderwidth=0,bordercolor=PANEL,lightcolor=PANEL,darkcolor=PANEL,tabmargins=0)
+    style.configure("TNotebook.Tab",background=PANEL,foreground=MUTED,padding=(12,5),borderwidth=0,bordercolor=BORDER,lightcolor=PANEL,darkcolor=PANEL,focuscolor=BLUE)
     style.map("TNotebook.Tab",background=[("selected",SURFACE),("active",BORDER)],foreground=[("selected",FG)])
     style.configure("TLabelframe",background=BG,bordercolor=BORDER)
     style.configure("TLabelframe.Label",background=BG,foreground=FG)
@@ -83,7 +83,7 @@ def install_glass(root,style):
     style.layout("Glass.TFrame",[("Glass.card",{"sticky":"nswe"})])
     for tag,color in (("Ready","#8ee6a9"),("Wait","#8dcbff"),("Offline","#b6c4d5")):
         badge=image(tag,("#172b40","#172b40",BORDER),7)
-        style.element_create(tag+".badge","image",badge,border=12,sticky="nsew")
+        style.element_create(tag+".badge","image",badge,border=8,padding=0,width=1,height=1,sticky="nsew")
         style.layout(tag+".TLabel",[(tag+".badge",{"sticky":"nswe","children":[("Label.padding",{"sticky":"nswe","children":[("Label.label",{"sticky":"nswe"})]})]})])
         style.configure(tag+".TLabel",foreground=color,font=(FONT,-13),padding=(8,4))
     return cache
@@ -111,5 +111,5 @@ def gradient_header(canvas,width,height):
     if "logo" not in cache:cache["logo"]=rounded_image(root,"#36b9ff","#1255dd","#6dcfff",radius=10,w=44,h=44)
     canvas.create_image(28,height/2,image=cache["logo"],tags="hero")
     canvas.create_image(28,height/2,image=icon(canvas,"android","#ffffff",30),tags="hero")
-    canvas.create_text(58,height/2-10,text="DroidDesk Connect · All-in-One",font=(FONT,-23,"bold"),fill=FG,anchor="w",tags="hero")
-    canvas.create_text(59,height/2+15,text="Android Desktop  ·  Windows / macOS  ·  USB / Wi-Fi",font=(FONT,-13),fill="#c0d4ea",anchor="w",tags="hero")
+    canvas.create_text(58,height/2-10,text="DroidDesk Connect · All-in-One" if width>=440 else "DroidDesk Connect",font=(FONT,-23,"bold"),fill=FG,anchor="w",tags="hero")
+    canvas.create_text(59,height/2+15,text="Android Desktop  ·  Windows / macOS  ·  USB / Wi-Fi" if width>=440 else "Android Desktop  ·  USB / Wi-Fi",font=(FONT,-13),fill="#c0d4ea",anchor="w",tags="hero")
