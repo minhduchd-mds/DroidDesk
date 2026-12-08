@@ -34,7 +34,7 @@ impl Tools {
             if let Some(r)=resource {dirs.push(r.join("tools"));}
             if let Ok(e)=std::env::current_exe(){if let Some(p)=e.parent(){dirs.push(p.join("tools"));dirs.push(p.to_owned());}}
             if let Some(p)=std::env::var_os("PATH"){dirs.extend(std::env::split_paths(&p));}
-            dirs.into_iter().map(|d|d.join(&file)).find(|p|p.is_file()).ok_or_else(||format!("Missing {file}. Install official tools or use bundled tools."))
+            dirs.into_iter().map(|d|d.join(&file)).find(|p|p.is_file()).ok_or_else(||format!("Missing {file}. Install official tools or use bundled tools.")).and_then(|p|p.canonicalize().map_err(|e|e.to_string()))
         }
         Ok(Self{adb:find("adb",resource)?,scrcpy:find("scrcpy",resource)?})
     }

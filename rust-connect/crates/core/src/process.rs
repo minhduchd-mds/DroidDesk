@@ -41,7 +41,10 @@ pub async fn run(exe: &Path, args: &[String], limit: usize, seconds: u64, input:
         };
         let waiter = async { child.wait().await.map_err(|e| e.to_string()) };
         let (out, err, _, status) = tokio::try_join!(read_bounded(stdout, limit), read_bounded(stderr, 64*1024), writer, waiter)?;
-        if !status.success() { return Err(String::from_utf8_lossy(&err).chars().rev().take(1000).collect::<Vec<_>>().into_iter().rev().collect()); }
+        if !status.success() {
+            let detail:String=String::from_utf8_lossy(&err).chars().rev().take(1000).collect::<Vec<_>>().into_iter().rev().collect();
+            return Err(if detail.trim().is_empty(){format!("Process failed: {status}")}else{detail});
+        }
         Ok(String::from_utf8_lossy(&out).into_owned())
     }).await;
     match result {
