@@ -89,14 +89,25 @@ class DashboardWidgetTests(unittest.TestCase):
             self.assertFalse(view.open_app_button.instate(["disabled"]))
             # Measure a mapped window, not merely hidden widget construction.
             root.deiconify()
-            for w,h in ((1120,800),(1000,650)):
+            for w,h in ((1120,800),(1000,650),(1120,800)):
                 if root.winfo_screenwidth()<w or root.winfo_screenheight()<h+35:continue
                 root.geometry(f"{w}x{h}")
                 root.update_idletasks();root.update();root.update_idletasks()
+                print(f"layout {w}x{h}: actual={root.winfo_width()}x{root.winfo_height()}, compact={view.compact}, controls={view.top.winfo_height()}, table={view.catalog_view.tree.winfo_height()}")
+                if h==650:self.assertTrue(view.compact)
+                self.assertTrue(view.primary.winfo_ismapped())
                 self.assertLessEqual(view.primary.winfo_reqheight(),54)
                 self.assertGreaterEqual(view.catalog_view.tree.winfo_height(),65)
                 self.assertLessEqual(view.catalog_view.tree.winfo_rooty()+view.catalog_view.tree.winfo_height(),root.winfo_rooty()+root.winfo_height())
                 self.assertTrue(view.catalog_view.tree.bbox(pkg),"First app row must be visible without scrolling page")
+            menu=view.build_tools_menu()
+            try:
+                self.assertEqual(menu.entrycget(0,"label"),"Ghép cặp Wi-Fi")
+                menu.invoke(0);self.assertEqual(calls[-1][0],"pair_wifi")
+                root.states={};menu.destroy();menu=view.build_tools_menu()
+                self.assertEqual(menu.entrycget(2,"state"),"disabled")
+            finally:menu.destroy()
+            root.states={"A":"device"};view.tick()
             view.open_app_button.invoke();self.assertEqual(calls[-1],("open_catalog_package",(pkg,)))
             view.tabs.select(1);root.update_idletasks();view.update_selection()
             self.assertTrue(view.open_app_button.instate(["disabled"]))
