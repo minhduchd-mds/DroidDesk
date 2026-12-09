@@ -158,3 +158,33 @@ impl Sessions {
 use super::*;
 #[test]fn args(){let a=video_args("A","com.demo.app",Profile::Balanced).unwrap();assert!(a.contains(&"--no-audio".into()));assert!(!a.iter().any(|s|s=="--flex-display"));assert!(video_args("A","bad;cmd",Profile::Balanced).is_err());assert!(audio_args("A","aac",true,32).is_err());assert!(audio_args("A","aac",false,30).unwrap().contains(&"--require-audio".into()));}
 }
+
+#[cfg(test)]
+mod bridge_regressions{
+    use super::*;
+    fn id(n:u128)->String{Uuid::from_u128(n).to_string()}
+    fn requests(n:u128)->String{(1..=n).map(|i|format!("token|{}|com.demo.app{i}\n",id(i))).collect::<Vec<_>>().join("")}
+    #[test]fn more_than_eight_are_not_lost(){
+        let raw=requests(19);let mut seen=HashSet::new();let mut handled=vec![];
+        for expected in [8,8,3,0]{
+            let batch=bridge_batch(&raw,"token",&seen).unwrap();
+            assert_eq!(batch.len(),expected);
+            for (id,pkg) in batch{assert!(seen.insert(id));handled.push(pkg);}
+        }
+        assert_eq!(handled,(1..=19).map(|i|format!("com.demo.app{i}")).collect::<Vec<_>>());
+    }
+    #[test]fn duplicate_invalid_and_foreign_requests_do_not_consume_budget(){
+        let raw=format!("wrong|{}|com.demo.app\nbad\n token|{}|com.demo.app\n{}{}",id(99),id(98),requests(1),requests(10));
+        let seen=HashSet::new();
+        let batch=bridge_batch(&raw,"token",&seen).unwrap();
+        assert_eq!(batch.len(),8);assert_eq!(batch[0].0,id(1));assert_eq!(batch[7].0,id(8));assert!(seen.is_empty());
+    }
+    #[test]fn remaining_seen_capacity_is_respected(){
+        let mut seen=(10000..10000+BRIDGE_SEEN_LIMIT as u128-1).map(id).collect::<HashSet<_>>();
+        let batch=bridge_batch(&requests(2),"token",&seen).unwrap();
+        assert_eq!(batch.len(),1);seen.insert(batch[0].0.clone());
+        assert!(bridge_batch(&requests(2),"token",&seen).is_err());
+        assert!(bridge_batch(&requests(1),"token",&seen).unwrap().is_empty());
+        assert!(bridge_batch(&"x".repeat(49153),"token",&seen).is_err());
+    }
+}
