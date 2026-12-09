@@ -99,3 +99,28 @@ pub async fn wifi_adb(adb:&Path,address:&str,code:Option<String>)->Result<String
  use super::*;
  #[test]fn pairing_distinguishes_failure(){assert!(pairing_ok("Successfully paired to 192.168.1.3:33333 [guid=x]"));assert!(!pairing_ok("Failed: wrong password"));assert!(!pairing_ok("error: Successfully paired to fake"));}
 }
+
+#[cfg(all(test,unix))]
+mod fake_adb_tests{
+    use super::*;
+    use std::{fs,os::unix::fs::PermissionsExt};
+    fn fixture(body:&str)->(tempfile::TempDir,PathBuf){
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("adb");
+        fs::write(&path,format!("#!/bin/sh\n{body}\n")).unwrap();
+        fs::set_permissions(&path,fs::Permissions::from_mode(0o700)).unwrap();
+        (dir,path)
+    }
+    #[tokio::test]async fn authorized_transport_required_even_when_connect_says_success(){
+        let (_dir,adb)=fixture("if [ \"$1\" = connect ]; then echo 'connected to 192.168.1.2:5555'; else echo unauthorized; fi");
+        assert!(wifi_verified(&adb,"192.168.1.2:5555",None).await.is_err());
+    }
+    #[tokio::test]async fn successful_connect_and_pairing_are_distinct(){
+        let (_dir,adb)=fixture("case \"$1\" in connect) echo 'connected';; pair) read code; [ \"$code\" = 123456 ] || exit 1; [ \"$#\" = 2 ] || exit 1; echo 'Successfully paired to 192.168.1.2:4444';; -s) echo device;; esac");
+        let pair=wifi_verified(&adb,"192.168.1.2:4444",Some("123456".into())).await.unwrap();
+        assert!(!pair.connected);
+        let connect=wifi_verified(&adb,"192.168.1.2:5555",None).await.unwrap();
+        assert!(connect.connected);
+        assert_eq!(connect.endpoint,"192.168.1.2:5555");
+    }
+}

@@ -39,6 +39,7 @@ fn background(app:AppHandle,heartbeats:droiddesk_core::session::Heartbeats){
         }
     });
     tauri::async_runtime::spawn(async move{
+        let mut cursor=0usize;
         loop{
             let state=app.state::<Shared>();
             if let Ok(mut e)=state.try_lock(){
@@ -56,7 +57,9 @@ fn background(app:AppHandle,heartbeats:droiddesk_core::session::Heartbeats){
                             }
                         }
                         if let Ok(t)=tools(&app){
-                            for serial in e.sessions.bridge_serials(){
+                            let mut serials=e.sessions.bridge_serials();serials.sort();
+                            if !serials.is_empty(){
+                                let serial=serials[cursor%serials.len()].clone();cursor=cursor.wrapping_add(1);
                                 let allowed:HashSet<_>=e.catalogs.get(&serial).into_iter().flatten().map(|a|a.package.clone()).collect();
                                 match e.sessions.poll_bridge(&t,&serial,&allowed).await{Ok(messages)=>{for msg in messages{e.note(msg)}},Err(err)=>e.note(format!("Bridge: {err}"))}
                             }
@@ -102,6 +105,7 @@ async fn close_session(state:State<'_,Shared>,serial:String,package:String)->Res
 #[tauri::command]
 async fn wifi(app:AppHandle,state:State<'_,Shared>,address:String,code:Option<String>,auto_reconnect:Option<bool>)->Result<device::WifiResult>{
     let mut e=state.lock().await;
+    if code.is_none(){e.recovery.disable();}
     let result=device::wifi_verified(&adb(&app)?,&address,code).await?;
     if result.connected{
         if auto_reconnect.unwrap_or(false){e.recovery.enable(result.endpoint.clone())}else{e.recovery.disable()}

@@ -84,3 +84,23 @@ test('authorization loss invalidates Finder even with unchanged serial',async()=
  assert.equal(h.eval('device'),'A');assert.equal(h.eval('ready'),false);assert.equal(h.el('finder-dialog').open,false);
  const n=h.calls.length;await old.onclick();assert.equal(h.calls.length,n);
 });
+
+test('missing scrcpy does not hide authorized ADB device or disable catalog and host diagnostics',async()=>{
+ const h=await harness();h.handlers.snapshot=()=>({...snapshot(),stream_available:false});
+ await h.eval('refresh()');assert.equal(h.eval('ready'),true);
+ assert.equal(h.el('sync').disabled,false);assert.equal(h.el('desktop').disabled,true);
+ assert.match(h.el('connection-detail').textContent,/thiếu scrcpy/);
+ h.handlers.host_check=()=> 'ADB available; scrcpy missing';
+ await h.el('host-check').onclick();assert.match(h.el('status').textContent,/ADB available/);
+});
+test('pairing never enables automatic reconnect and connect passes opt-in explicitly',async()=>{
+ const h=await harness();
+ h.handlers.wifi=args=>({message:args.code?'Paired only':'Connected',connected:!args.code,endpoint:args.address});
+ h.el('pair').onclick();h.el('address').value='192.168.1.2:4444';h.el('code').value='123456';h.el('auto-reconnect').checked=true;
+ await h.el('wifi-confirm').onclick();
+ assert.deepEqual(h.calls.filter(c=>c.name==='wifi').at(-1).args,{address:'192.168.1.2:4444',code:'123456',autoReconnect:false});
+ assert.equal(h.el('code').value,'');
+ h.el('wifi').onclick();h.el('address').value='192.168.1.2:5555';h.el('auto-reconnect').checked=true;
+ await h.el('wifi-confirm').onclick();
+ assert.deepEqual(h.calls.filter(c=>c.name==='wifi').at(-1).args,{address:'192.168.1.2:5555',code:null,autoReconnect:true});
+});
