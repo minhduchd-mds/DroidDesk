@@ -21,6 +21,7 @@ jobs:
       - run: rustup update stable && rustup default stable
       - run: cargo test -p droiddesk-core
       - run: node --check ui/app.js
+      - run: node --test ui/app.test.cjs
   desktop:
     strategy:
       fail-fast: false
