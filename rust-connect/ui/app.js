@@ -3,9 +3,9 @@ const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
 const desktop='com.droiddesk.workspace';
 let device='',apps=[],selected='',sessions=[],busy=false,polling=false,ready=false,parts=[],pairing=false;
-let revision=0,deviceEpoch=0,finderEpoch=0,finderSerial='',finderDeviceEpoch=-1;
+let revision=0,deviceEpoch=0,finderEpoch=0,finderSerial='',finderDeviceEpoch=-1,streamAvailable=true,reconnectTarget='';
 function status(s){$('status').textContent=String(s)}
-function controls(){for(const b of document.querySelectorAll('[data-device]'))b.disabled=!ready||busy;$('open').disabled=!ready||busy||!selected||$('apps-view').hidden;$('device').disabled=busy;$('refresh').disabled=busy;}
+function controls(){for(const b of document.querySelectorAll('[data-device]'))b.disabled=!ready||busy;$('open').disabled=!ready||busy||!selected||$('apps-view').hidden;$('device').disabled=busy;$('refresh').disabled=busy;for(const id of ['desktop','open','reconnect'])if(!streamAvailable)$(id).disabled=true;$('stop-reconnect').disabled=busy||!reconnectTarget;}
 function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el}
 async function action(fn){if(busy)return;revision++;busy=true;controls();try{await fn()}catch(e){status(e)}finally{busy=false;controls()}}
 function clearCatalog(){apps=[];selected='';appRows()}
@@ -29,11 +29,13 @@ async function refresh(){if(polling)return;polling=true;const generation=revisio
  for(const d of data.devices){const opt=node('option',d.serial+' · '+d.state);opt.value=d.serial;list.append(opt)}
  const next=data.devices.some(d=>d.serial===old)?old:(data.devices.find(d=>d.state==='device')?.serial||'');
  setDevice(next,data.devices.some(d=>d.serial===next&&d.state==='device'));list.value=device;
+ streamAvailable=data.stream_available!==false;reconnectTarget=data.reconnect_target||'';
+ $('connection-detail').textContent=!streamAvailable?'ADB hoạt động · thiếu scrcpy':reconnectTarget?'Tự kết nối Wi-Fi: '+reconnectTarget:ready?'ADB đã cấp quyền':'Chờ thiết bị / cấp quyền';
  if(!data.catalog_ready.includes(device))clearCatalog();
  $('ready').textContent=data.devices.filter(d=>d.state==='device').length+' sẵn sàng';$('waiting').textContent=data.devices.filter(d=>d.state==='unauthorized').length+' chờ cấp quyền';
  sessions=data.sessions;renderSessions();if(data.messages.length)status(data.messages.join('\n'));controls()
- }catch(e){if(generation===revision){setDevice(device,false);clearCatalog();status(e)}}finally{polling=false}}
-async function launch(pkg){if(!pkg||!ready||(pkg!==desktop&&!apps.some(a=>a.package===pkg)))return;const serial=device,epoch=deviceEpoch;await action(async()=>{if(serial!==device||epoch!==deviceEpoch||!ready)return;status(await invoke('launch',{serial,package:pkg,profile:$('profile').value,audioMode:$('audio-mode').value,codec:$('codec').value}));await refresh()})}
+ }catch(e){if(generation===revision){setDevice(device,false);streamAvailable=false;clearCatalog();$('connection-detail').textContent='Không thể kiểm tra ADB';status(e)}}finally{polling=false}}
+async function launch(pkg){if(!pkg||!ready||!streamAvailable||(pkg!==desktop&&!apps.some(a=>a.package===pkg)))return;const serial=device,epoch=deviceEpoch;await action(async()=>{if(serial!==device||epoch!==deviceEpoch||!ready)return;status(await invoke('launch',{serial,package:pkg,profile:$('profile').value,audioMode:$('audio-mode').value,codec:$('codec').value}));await refresh()})}
 $('device').onchange=()=>{if(busy){$('device').value=device;return}revision++;setDevice($('device').value,false);refresh()};
 $('refresh').onclick=()=>{if(!busy)return refresh()};$('sync').onclick=()=>action(async()=>{
  const serial=device,epoch=deviceEpoch;if(!ready)return;clearCatalog();status('Đang đồng bộ ứng dụng…');
@@ -43,9 +45,11 @@ $('refresh').onclick=()=>{if(!busy)return refresh()};$('sync').onclick=()=>actio
 $('desktop').onclick=()=>launch(desktop);$('open').onclick=()=>launch(selected);$('search').oninput=appRows;
 $('reconnect').onclick=()=>action(async()=>{await invoke('audio',{serial:device,mode:$('audio-mode').value,codec:$('codec').value});status('Đã yêu cầu cập nhật âm thanh.');await refresh()});
 $('diagnostics').onclick=()=>action(async()=>status(await invoke('diagnostics',{serial:device})));
+$('host-check').onclick=()=>action(async()=>status(await invoke('host_check')));
+$('stop-reconnect').onclick=()=>action(async()=>{await invoke('stop_reconnect');reconnectTarget='';status('Đã tắt tự kết nối Wi-Fi.');await refresh()});
 for(const name of ['apps','sessions'])$('tab-'+name).onclick=()=>{for(const n of ['apps','sessions']){$(n+'-view').hidden=n!==name;$('tab-'+n).classList.toggle('selected',n===name)}$('search').hidden=name!=='apps';controls()};
-for(const name of ['pair','wifi'])$(name).onclick=()=>{pairing=name==='pair';$('wifi-title').textContent=pairing?'Ghép cặp Wi-Fi':'Kết nối Wi-Fi';$('code-field').hidden=!pairing;$('code').value='';$('wifi-dialog').showModal()};
-$('wifi-cancel').onclick=()=>$('wifi-dialog').close();$('wifi-confirm').onclick=()=>action(async()=>{status(await invoke('wifi',{address:$('address').value,code:pairing?$('code').value:null}));$('code').value='';$('wifi-dialog').close();await refresh()});
+for(const name of ['pair','wifi'])$(name).onclick=()=>{pairing=name==='pair';$('wifi-title').textContent=pairing?'Ghép cặp Wi-Fi':'Kết nối Wi-Fi';$('code-field').hidden=!pairing;$('auto-field').hidden=pairing;$('auto-reconnect').checked=false;$('code').value='';$('wifi-dialog').showModal()};
+$('wifi-cancel').onclick=()=>$('wifi-dialog').close();$('wifi-confirm').onclick=()=>action(async()=>{const result=await invoke('wifi',{address:$('address').value,code:pairing?$('code').value:null,autoReconnect:!pairing&&$('auto-reconnect').checked});status(result.message);$('code').value='';$('wifi-dialog').close();await refresh()});
 function finderValid(ctx){return ready&&$('finder-dialog').open&&ctx.serial===device&&ctx.serial===finderSerial&&ctx.deviceEpoch===deviceEpoch&&ctx.deviceEpoch===finderDeviceEpoch&&ctx.epoch===finderEpoch}
 async function files(){
  const ctx={serial:finderSerial,deviceEpoch:finderDeviceEpoch,epoch:++finderEpoch,parts:[...parts]};
