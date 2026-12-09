@@ -25,6 +25,7 @@ pub fn endpoint(s:&str)->Result<String>{
     Ok(a.to_string())
 }
 pub fn find_tool(name:&str, resource:Option<&Path>)->Result<PathBuf>{
+            if !matches!(name,"adb"|"scrcpy"){return Err("Unknown tool".into())}
             let file=if cfg!(windows){format!("{name}.exe")}else{name.to_string()};
             let mut dirs=vec![];
             if let Some(r)=resource {dirs.push(r.join("tools"));}
@@ -83,7 +84,12 @@ pub async fn wifi_verified(adb:&Path,address:&str,code:Option<String>)->Result<W
     }
     let out=run(adb,&["connect".into(),addr.clone()],65536,15,None).await?;
     // ADB connect can exit zero even on failure. Require an authorized transport.
-    authorize_adb(adb,&addr).await.map_err(|_|format!("Wi-Fi chưa được xác nhận: {}",out.chars().take(300).collect::<String>()))?;
+    let mut ready=false;
+    for attempt in 0..3{
+        if attempt>0{tokio::time::sleep(std::time::Duration::from_millis(500)).await;}
+        if authorize_adb(adb,&addr).await.is_ok(){ready=true;break}
+    }
+    if !ready{return Err(format!("Wi-Fi chưa được xác nhận: {}",out.chars().take(300).collect::<String>()))}
     Ok(WifiResult{message:"Đã xác nhận kết nối Wi-Fi và quyền ADB.".into(),connected:true,endpoint:addr})
 }
 pub async fn wifi_adb(adb:&Path,address:&str,code:Option<String>)->Result<String>{

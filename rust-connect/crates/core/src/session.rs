@@ -24,8 +24,8 @@ struct Bridge{token:String,seen:HashSet<String>,profile:Profile}
 #[derive(Clone,Default)]
 pub struct Heartbeats(Arc<Mutex<HashMap<String,String>>>);
 impl Heartbeats {
-    pub fn register(&self,serial:&str,token:&str){if let Ok(mut m)=self.0.lock(){m.insert(serial.into(),token.into());}}
-    pub fn remove(&self,serial:&str){if let Ok(mut m)=self.0.lock(){m.remove(serial);}}
+    fn register(&self,serial:&str,token:&str){if !valid_serial(serial)||token.len()!=32||!token.bytes().all(|c|c.is_ascii_digit()||(b'a'..=b'f').contains(&c)){return}if let Ok(mut m)=self.0.lock(){if m.contains_key(serial)||m.len()<MAX_SESSIONS{m.insert(serial.into(),token.into());}}}
+    fn remove(&self,serial:&str){if let Ok(mut m)=self.0.lock(){m.remove(serial);}}
     pub fn snapshot(&self)->Vec<(String,String)>{self.0.lock().map(|m|m.iter().map(|(s,t)|(s.clone(),t.clone())).collect()).unwrap_or_default()}
     pub async fn tick(&self,adb:&std::path::Path){
         let mut jobs=tokio::task::JoinSet::new();
@@ -211,4 +211,15 @@ mod bridge_regressions{
         assert!(bridge_batch(&requests(1),"token",&seen).unwrap().is_empty());
         assert!(bridge_batch(&"x".repeat(49153),"token",&seen).is_err());
     }
+}
+
+#[cfg(test)]mod heartbeat_tests{
+ use super::*;
+ #[test]fn independent_registry_tracks_all_active_devices(){
+    let h=Heartbeats::default();let observer=h.clone();let token="a".repeat(32);
+    h.register("A",&token);h.register("B",&token);
+    assert_eq!(observer.snapshot().len(),2);
+    h.remove("A");assert_eq!(observer.snapshot(),vec![("B".into(),token.clone())]);
+    h.register("B","invalid;cmd");assert_eq!(observer.snapshot(),vec![("B".into(),token)]);
+ }
 }

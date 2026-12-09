@@ -10,6 +10,8 @@ impl Engine{fn note(&mut self,s:String){if self.messages.len()>=64{self.messages
 type Shared=Mutex<Engine>;
 fn tools(app:&AppHandle)->Result<Tools>{Tools::discover(app.path().resource_dir().ok().as_deref())}
 fn adb(app:&AppHandle)->Result<std::path::PathBuf>{device::find_tool("adb",app.path().resource_dir().ok().as_deref())}
+// Only passed to ADB-only catalog, Finder and diagnostic functions.
+fn adb_tools(app:&AppHandle)->Result<Tools>{Ok(Tools{adb:adb(app)?,scrcpy:std::path::PathBuf::new()})}
 
 #[derive(serde::Serialize)]
 struct Snapshot{devices:Vec<Device>,sessions:Vec<SessionView>,messages:Vec<String>,catalog_ready:Vec<String>,stream_available:bool,reconnect_target:Option<String>}
@@ -71,7 +73,7 @@ async fn sync_apps(app:AppHandle,state:State<'_,Shared>,serial:String)->Result<V
     let mut e=state.lock().await;
     // Fail closed: a failed refresh must not leave a launchable stale catalog.
     e.catalogs.remove(&serial);
-    let t=tools(&app)?;
+    let t=adb_tools(&app)?;
     let apps=catalog::fetch(&t,&serial).await?;
     t.authorize(&serial).await?;
     e.catalogs.insert(serial,apps.clone());Ok(apps)
@@ -120,23 +122,27 @@ async fn host_check(app:AppHandle)->Result<String>{
     Ok(format!("{}\n{}\n{} thiết bị, {} đã cấp quyền.\nNếu chưa thấy máy: mở USB debugging, mở khóa và xác nhận RSA; kiểm tra cáp dữ liệu.",v.lines().next().unwrap_or("ADB"),engine,d.len(),d.iter().filter(|d|d.state=="device").count()))
 }
 #[tauri::command]
-async fn list_files(app:AppHandle,serial:String,parts:Vec<String>)->Result<Vec<finder::Entry>>{finder::list(&tools(&app)?,&serial,&parts).await}
+async fn list_files(app:AppHandle,serial:String,parts:Vec<String>)->Result<Vec<finder::Entry>>{finder::list(&adb_tools(&app)?,&serial,&parts).await}
 #[tauri::command]
 async fn download_file(app:AppHandle,serial:String,parts:Vec<String>)->Result<String>{
     finder::shared(&parts)?;
     let name=parts.last().ok_or("Missing filename")?.clone();
     let path=rfd::AsyncFileDialog::new().set_file_name(&name).save_file().await.ok_or("Cancelled")?;
-    let n=finder::download(&tools(&app)?,&serial,&parts,path.path()).await?;
+    let n=finder::download(&adb_tools(&app)?,&serial,&parts,path.path()).await?;
     Ok(format!("Downloaded {n} bytes"))
 }
 #[tauri::command]
 async fn diagnostics(app:AppHandle,serial:String)->Result<String>{
-    let t=tools(&app)?;t.authorize(&serial).await?;
+    let t=adb_tools(&app)?;t.authorize(&serial).await?;
     let model=t.adb(&serial,&["shell","getprop","ro.product.model"],5).await?;
     let api=t.adb(&serial,&["shell","getprop","ro.build.version.sdk"],5).await?;
     let mem=t.adb(&serial,&["shell","cat","/proc/meminfo"],5).await?;
     let lines=mem.lines().filter(|s|s.starts_with("MemTotal:")||s.starts_with("MemAvailable:")).collect::<Vec<_>>().join("\n");
-    Ok(format!("{} · Android API {}\n{}",model.trim(),api.trim(),lines))
+    let installed=t.adb(&serial,&["shell","pm","path",DESKTOP],5).await.map(|s|s.trim().starts_with("package:")).unwrap_or(false);
+    let bridge=t.adb(&serial,&["shell","run-as",DESKTOP,"id"],5).await.is_ok();
+    let audio_api=api.trim().parse::<u32>().unwrap_or(0);
+    let audio=if audio_api>=33{"PC / cả hai (cần thử thực tế)"}else if audio_api>=30{"PC (cần thử thực tế)"}else{"Không hỗ trợ capture audio qua scrcpy"};
+    Ok(format!("{} · Android API {}\nAPK: {}\nBridge run-as: {}\nÂm thanh: {}\n{}",model.trim(),api.trim(),if installed{"Đã cài"}else{"Thiếu hoặc chưa xác minh"},if bridge{"Được phép"}else{"Chưa xác minh"},audio,lines))
 }
 fn main(){
     if std::env::args().any(|a|a=="--self-test"){
