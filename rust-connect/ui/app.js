@@ -16,13 +16,14 @@ function appRows(){
  const body=$('apps');body.replaceChildren();$('empty').hidden=rows.length>0;
  $('empty').textContent=!ready?'Kết nối điện thoại để tải ứng dụng.':apps.length?'Không tìm thấy ứng dụng.':'Chọn Tải ứng dụng.';
  if(!rows.some(a=>a.package===selected))selected='';
+ const rowEpoch=deviceEpoch;
  for(const a of rows){const tr=node('tr');tr.tabIndex=0;tr.setAttribute('aria-selected',String(selected===a.package));const label=node('td');
  if(a.icon){const img=node('img');img.src='data:image/png;base64,'+a.icon;img.alt='';label.append(img)}label.append(document.createTextNode(a.label));tr.append(label,node('td',a.package));
- const pick=()=>{selected=a.package;for(const r of body.children)r.setAttribute('aria-selected',String(r===tr));controls()};tr.onclick=pick;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}};body.append(tr)}
+ const pick=()=>{if(rowEpoch!==deviceEpoch||!ready||busy||!apps.some(p=>p.package===a.package))return;selected=a.package;for(const r of body.children)r.setAttribute('aria-selected',String(r===tr));controls()};tr.onclick=pick;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick()}};body.append(tr)}
  controls()
 }
 function renderSessions(){const rows=sessions.filter(s=>s.serial===device);$('session-count').textContent=rows.length;$('desktop').firstChild.textContent=rows.some(s=>s.package===desktop)?'Desktop đang chạy ':'Mở Desktop Android ';const body=$('sessions');body.replaceChildren();
- for(const s of rows){const tr=node('tr');const td=node('td');const b=node('button','Đóng');b.onclick=()=>action(async()=>{if(!confirm('Đóng phiên? Hãy lưu dữ liệu trước.'))return;await invoke('close_session',{serial:s.serial,package:s.package});status('Đã yêu cầu đóng phiên.');await refresh()});td.append(b);tr.append(node('td',s.package),node('td',s.size),node('td',String(s.fps||'—')),td);body.append(tr)}}
+ for(const s of rows){const tr=node('tr');const td=node('td');const b=node('button','Đóng');b.onclick=()=>action(async()=>{if(s.serial!==device||!ready)return;if(!confirm('Đóng phiên? Hãy lưu dữ liệu trước.'))return;await invoke('close_session',{serial:s.serial,package:s.package});status('Đã yêu cầu đóng phiên.');await refresh()});td.append(b);tr.append(node('td',s.package),node('td',s.size),node('td',String(s.fps||'—')),td);body.append(tr)}}
 async function refresh(){if(polling)return;polling=true;const generation=revision;try{
  const data=await invoke('snapshot',{serial:device||null});if(generation!==revision)return;const old=device;const list=$('device');list.replaceChildren(node('option','Chọn thiết bị'));list.firstChild.value='';
  for(const d of data.devices){const opt=node('option',d.serial+' · '+d.state);opt.value=d.serial;list.append(opt)}
