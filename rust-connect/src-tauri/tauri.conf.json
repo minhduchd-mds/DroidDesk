@@ -1,6 +1,6 @@
 {
   "productName": "DroidDesk Connect",
-  "version": "0.18.1",
+  "version": "0.18.2",
   "identifier": "com.droiddesk.connect",
   "build": {
     "frontendDist": "../ui"
