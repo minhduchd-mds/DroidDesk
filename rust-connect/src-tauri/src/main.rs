@@ -10,12 +10,15 @@ type Shared=Mutex<Engine>;
 fn tools(app:&AppHandle)->Result<Tools>{Tools::discover(app.path().resource_dir().ok().as_deref())}
 
 #[derive(serde::Serialize)]
-struct Snapshot{devices:Vec<Device>,sessions:Vec<SessionView>,messages:Vec<String>}
+struct Snapshot{devices:Vec<Device>,sessions:Vec<SessionView>,messages:Vec<String>,catalog_ready:Vec<String>}
 #[tauri::command]
 async fn snapshot(app:AppHandle,state:State<'_,Shared>,serial:Option<String>)->Result<Snapshot>{
-    let t=tools(&app)?;let devices=t.devices().await?;
-    let ready:HashSet<String>=devices.iter().filter(|d|d.state=="device").map(|d|d.serial.clone()).collect();
+    let t=tools(&app)?;
+    // Serialize the device observation with catalog changes; never apply an older
+    // device list after a newer successful sync.
     let mut e=state.lock().await;
+    let devices=t.devices().await?;
+    let ready:HashSet<String>=devices.iter().filter(|d|d.state=="device").map(|d|d.serial.clone()).collect();
     let mut messages=e.sessions.reap().await;
     e.sessions.disconnect_missing(&ready).await;
     e.catalogs.retain(|s,_|ready.contains(s));
@@ -23,13 +26,16 @@ async fn snapshot(app:AppHandle,state:State<'_,Shared>,serial:Option<String>)->R
         let allowed:HashSet<_>=e.catalogs.get(&s).into_iter().flatten().map(|a|a.package.clone()).collect();
         match e.sessions.poll_bridge(&t,&s,&allowed).await{Ok(mut m)=>messages.append(&mut m),Err(err)=>messages.push(err)}
     }
-    Ok(Snapshot{devices,sessions:e.sessions.views(),messages})
+    Ok(Snapshot{devices,sessions:e.sessions.views(),messages,catalog_ready:e.catalogs.keys().cloned().collect()})
 }
 #[tauri::command]
 async fn sync_apps(app:AppHandle,state:State<'_,Shared>,serial:String)->Result<Vec<App>>{
     let mut e=state.lock().await;
+    // Fail closed: a failed refresh must not leave a launchable stale catalog.
     e.catalogs.remove(&serial);
-    let apps=catalog::fetch(&tools(&app)?,&serial).await?;
+    let t=tools(&app)?;
+    let apps=catalog::fetch(&t,&serial).await?;
+    t.authorize(&serial).await?;
     e.catalogs.insert(serial,apps.clone());Ok(apps)
 }
 #[tauri::command]
