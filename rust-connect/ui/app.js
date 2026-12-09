@@ -45,7 +45,27 @@ $('diagnostics').onclick=()=>action(async()=>status(await invoke('diagnostics',{
 for(const name of ['apps','sessions'])$('tab-'+name).onclick=()=>{for(const n of ['apps','sessions']){$(n+'-view').hidden=n!==name;$('tab-'+n).classList.toggle('selected',n===name)}$('search').hidden=name!=='apps';controls()};
 for(const name of ['pair','wifi'])$(name).onclick=()=>{pairing=name==='pair';$('wifi-title').textContent=pairing?'Ghép cặp Wi-Fi':'Kết nối Wi-Fi';$('code-field').hidden=!pairing;$('code').value='';$('wifi-dialog').showModal()};
 $('wifi-cancel').onclick=()=>$('wifi-dialog').close();$('wifi-confirm').onclick=()=>action(async()=>{status(await invoke('wifi',{address:$('address').value,code:pairing?$('code').value:null}));$('code').value='';$('wifi-dialog').close();await refresh()});
-async function files(){const serial=device;$('folder').textContent=parts.join(' / ')||'Thư mục chia sẻ';const panel=$('files');panel.replaceChildren();const entries=parts.length?await invoke('list_files',{serial,parts}):['Download','Documents','DCIM','Pictures','Movies','Music'].map(name=>({name,directory:true}));if(serial!==device)return;
- for(const e of entries){const b=node('button',(e.directory?'▸ ':'↓ ')+e.name);b.onclick=()=>action(async()=>{if(e.directory){parts.push(e.name);await files()}else{status(await invoke('download_file',{serial,parts:[...parts,e.name]}))}});panel.append(b)}}
-$('finder').onclick=()=>action(async()=>{parts=[];$('finder-dialog').showModal();await files()});$('finder-close').onclick=()=>$('finder-dialog').close();$('up').onclick=()=>action(async()=>{parts.pop();await files()});
+function finderValid(ctx){return ready&&$('finder-dialog').open&&ctx.serial===device&&ctx.serial===finderSerial&&ctx.deviceEpoch===deviceEpoch&&ctx.deviceEpoch===finderDeviceEpoch&&ctx.epoch===finderEpoch}
+async function files(){
+ const ctx={serial:finderSerial,deviceEpoch:finderDeviceEpoch,epoch:++finderEpoch,parts:[...parts]};
+ if(!finderValid(ctx))return;
+ $('folder').textContent=ctx.serial+' · '+(ctx.parts.join(' / ')||'Thư mục chia sẻ');
+ const panel=$('files');panel.replaceChildren();
+ const entries=ctx.parts.length?await invoke('list_files',{serial:ctx.serial,parts:ctx.parts}):['Download','Documents','DCIM','Pictures','Movies','Music'].map(name=>({name,directory:true}));
+ if(!finderValid(ctx))return;
+ for(const e of entries){
+    const b=node('button',(e.directory?'▸ ':'↓ ')+e.name);
+    b.onclick=()=>{if(!finderValid(ctx))return;return action(async()=>{
+        if(!finderValid(ctx))return;
+        const next=[...ctx.parts,e.name];
+        if(e.directory){parts=next;await files()}
+        else{const result=await invoke('download_file',{serial:ctx.serial,parts:next});if(finderValid(ctx))status(result)}
+    })};
+    panel.append(b)
+ }
+}
+$('finder').onclick=()=>action(async()=>{if(!ready)return;invalidateFinder();finderSerial=device;finderDeviceEpoch=deviceEpoch;$('finder-dialog').showModal();await files()});
+$('finder-close').onclick=invalidateFinder;
+$('finder-dialog').oncancel=e=>{e.preventDefault();invalidateFinder()};
+$('up').onclick=()=>action(async()=>{if(!ready||finderSerial!==device||finderDeviceEpoch!==deviceEpoch||!$('finder-dialog').open)return;parts.pop();await files()});
 controls();refresh();setInterval(()=>{if(!busy)refresh()},2500);
