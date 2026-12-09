@@ -21,8 +21,28 @@ impl Profile {
 pub struct SessionView{pub serial:String,pub package:String,pub size:String,pub fps:u32,pub kind:String}
 struct Session{child:Child,view:SessionView,log:Arc<Mutex<VecDeque<u8>>>}
 struct Bridge{token:String,seen:HashSet<String>,profile:Profile}
+#[derive(Clone,Default)]
+pub struct Heartbeats(Arc<Mutex<HashMap<String,String>>>);
+impl Heartbeats {
+    pub fn register(&self,serial:&str,token:&str){if let Ok(mut m)=self.0.lock(){m.insert(serial.into(),token.into());}}
+    pub fn remove(&self,serial:&str){if let Ok(mut m)=self.0.lock(){m.remove(serial);}}
+    pub fn snapshot(&self)->Vec<(String,String)>{self.0.lock().map(|m|m.iter().map(|(s,t)|(s.clone(),t.clone())).collect()).unwrap_or_default()}
+    pub async fn tick(&self,adb:&std::path::Path){
+        let mut jobs=tokio::task::JoinSet::new();
+        for (serial,token) in self.snapshot(){
+            let adb=adb.to_owned();let registry=self.clone();
+            jobs.spawn(async move{
+                if !registry.snapshot().iter().any(|(s,t)|s==&serial&&t==&token){return}
+                let script=format!("test \"$(cat files/pc-window-session)\" = {token} && touch files/pc-window-session");
+                let args=vec!["-s".into(),serial,"shell".into(),format!("run-as {DESKTOP} sh -c '{script}'")];
+                let _=crate::process::run(&adb,&args,16384,4,None).await;
+            });
+        }
+        while jobs.join_next().await.is_some(){}
+    }
+}
 #[derive(Default)]
-pub struct Sessions{items:HashMap<(String,String),Session>,bridges:HashMap<String,Bridge>}
+pub struct Sessions{items:HashMap<(String,String),Session>,bridges:HashMap<String,Bridge>,heartbeats:Heartbeats}
 fn drain<R:AsyncRead+Unpin+Send+'static>(mut reader:R,log:Arc<Mutex<VecDeque<u8>>>){
     tokio::spawn(async move{let mut buf=[0;8192];while let Ok(n)=reader.read(&mut buf).await{if n==0{break}if let Ok(mut tail)=log.lock(){let excess=(tail.len()+n).saturating_sub(LOG_LIMIT);tail.drain(..excess);tail.extend(&buf[..n]);}}});
 }
@@ -57,6 +77,8 @@ fn bridge_batch(raw:&str,token:&str,seen:&HashSet<String>)->Result<Vec<(String,S
 }
 
 impl Sessions {
+    pub fn heartbeats(&self)->Heartbeats{self.heartbeats.clone()}
+    pub fn bridge_serials(&self)->Vec<String>{self.bridges.keys().cloned().collect()}
     fn start(&mut self,tools:&Tools,view:SessionView,args:Vec<String>)->Result<()>{
         let key=(view.serial.clone(),view.package.clone());
         if self.items.contains_key(&key){return Err("Session already open".into())}
@@ -78,7 +100,7 @@ impl Sessions {
                 ended.push(key.clone());
             }
         }
-        for key in ended{self.items.remove(&key);if key.1==DESKTOP{self.bridges.remove(&key.0);}}
+        for key in ended{self.items.remove(&key);if key.1==DESKTOP{self.bridges.remove(&key.0);self.heartbeats.remove(&key.0);}}
         let orphan:Vec<_>=self.items.keys().filter(|k|k.1=="audio-only"&&!self.items.values().any(|s|s.view.serial==k.0&&s.view.kind=="video")).cloned().collect();
         for (s,p) in orphan{let _=self.close(&s,&p).await;}
         errors
@@ -86,7 +108,8 @@ impl Sessions {
     pub fn views(&self)->Vec<SessionView>{self.items.values().map(|s|s.view.clone()).collect()}
     pub async fn launch(&mut self,tools:&Tools,serial:&str,pkg:&str,profile:Profile)->Result<()>{
         self.reap().await;
-        tools.authorize(serial).await?;
+        if self.items.len()>=MAX_SESSIONS{return Err("Global session limit".into())}
+        tools.authorize(serial).await?
         if self.items.contains_key(&(serial.into(),pkg.into())){return Err("Session already open".into())}
         if self.items.values().filter(|s|s.view.serial==serial&&s.view.kind=="video").count()>=profile.limit(){return Err("Video session limit".into())}
         let args=video_args(serial,pkg,profile)?;
@@ -94,11 +117,12 @@ impl Sessions {
             let token=Uuid::new_v4().simple().to_string();
             let script=format!("mkdir -p files && : > files/pc-window-requests && printf %s {token} > files/pc-window-session && printf %s {token} > files/pc-files-capability");
             tools.adb(serial,&["shell",&format!("run-as {DESKTOP} sh -c '{script}'")],10).await?;
+            self.heartbeats.register(serial,&token);
             self.bridges.insert(serial.into(),Bridge{token,seen:HashSet::new(),profile});
         }
         let (size,fps,_)=profile.config(pkg==DESKTOP);
         let result=self.start(tools,SessionView{serial:serial.into(),package:pkg.into(),size:size.into(),fps,kind:"video".into()},args);
-        if result.is_err()&&pkg==DESKTOP{self.bridges.remove(serial);}
+        if result.is_err()&&pkg==DESKTOP{self.bridges.remove(serial);self.heartbeats.remove(serial);}
         result
     }
     pub async fn audio(&mut self,tools:&Tools,serial:&str,mode:&str,codec:&str)->Result<()>{
@@ -116,7 +140,7 @@ impl Sessions {
         if let Some(mut s)=self.items.remove(&(serial.into(),pkg.into())){
             if s.child.try_wait().map_err(|e|e.to_string())?.is_none(){s.child.kill().await.map_err(|e|e.to_string())?;}
         }
-        if pkg==DESKTOP{self.bridges.remove(serial);}
+        if pkg==DESKTOP{self.bridges.remove(serial);self.heartbeats.remove(serial);}
         Ok(())
     }
     pub async fn poll_bridge(&mut self,tools:&Tools,serial:&str,allowed:&HashSet<String>)->Result<Vec<String>>{
