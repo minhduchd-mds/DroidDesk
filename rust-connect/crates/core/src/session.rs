@@ -109,7 +109,7 @@ impl Sessions {
     pub async fn launch(&mut self,tools:&Tools,serial:&str,pkg:&str,profile:Profile)->Result<()>{
         self.reap().await;
         if self.items.len()>=MAX_SESSIONS{return Err("Global session limit".into())}
-        tools.authorize(serial).await?
+        tools.authorize(serial).await?;
         if self.items.contains_key(&(serial.into(),pkg.into())){return Err("Session already open".into())}
         if self.items.values().filter(|s|s.view.serial==serial&&s.view.kind=="video").count()>=profile.limit(){return Err("Video session limit".into())}
         let args=video_args(serial,pkg,profile)?;
