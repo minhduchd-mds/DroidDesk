@@ -32,9 +32,13 @@ async function refresh(){if(polling)return;polling=true;const generation=revisio
  $('ready').textContent=data.devices.filter(d=>d.state==='device').length+' sẵn sàng';$('waiting').textContent=data.devices.filter(d=>d.state==='unauthorized').length+' chờ cấp quyền';
  sessions=data.sessions;renderSessions();if(data.messages.length)status(data.messages.join('\n'));controls()
  }catch(e){if(generation===revision){setDevice(device,false);clearCatalog();status(e)}}finally{polling=false}}
-async function launch(pkg){if(!pkg)return;await action(async()=>{status(await invoke('launch',{serial:device,package:pkg,profile:$('profile').value,audioMode:$('audio-mode').value,codec:$('codec').value}));await refresh()})}
+async function launch(pkg){if(!pkg||!ready||(pkg!==desktop&&!apps.some(a=>a.package===pkg)))return;const serial=device,epoch=deviceEpoch;await action(async()=>{if(serial!==device||epoch!==deviceEpoch||!ready)return;status(await invoke('launch',{serial,package:pkg,profile:$('profile').value,audioMode:$('audio-mode').value,codec:$('codec').value}));await refresh()})}
 $('device').onchange=()=>{if(busy){$('device').value=device;return}revision++;setDevice($('device').value,false);refresh()};
-$('refresh').onclick=refresh;$('sync').onclick=()=>action(async()=>{const serial=device;const rows=await invoke('sync_apps',{serial});if(serial===device){apps=rows;appRows();status(rows.length+' ứng dụng đã đồng bộ.')}});
+$('refresh').onclick=()=>{if(!busy)return refresh()};$('sync').onclick=()=>action(async()=>{
+ const serial=device,epoch=deviceEpoch;if(!ready)return;clearCatalog();status('Đang đồng bộ ứng dụng…');
+ const rows=await invoke('sync_apps',{serial});
+ if(serial===device&&epoch===deviceEpoch&&ready){apps=rows;appRows();status(rows.length+' ứng dụng đã đồng bộ.')}
+});
 $('desktop').onclick=()=>launch(desktop);$('open').onclick=()=>launch(selected);$('search').oninput=appRows;
 $('reconnect').onclick=()=>action(async()=>{await invoke('audio',{serial:device,mode:$('audio-mode').value,codec:$('codec').value});status('Đã yêu cầu cập nhật âm thanh.');await refresh()});
 $('diagnostics').onclick=()=>action(async()=>status(await invoke('diagnostics',{serial:device})));
