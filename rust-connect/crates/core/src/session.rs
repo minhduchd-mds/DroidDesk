@@ -36,6 +36,26 @@ pub fn audio_args(serial:&str,codec:&str,duplicate:bool,api:u32)->Result<Vec<Str
     let mut a=vec![format!("--serial={serial}"),"--no-video".into(),"--no-control".into(),format!("--audio-codec={codec}"),"--audio-buffer=100".into(),format!("--audio-source={}",if duplicate{"playback"}else{"output"}),"--require-audio".into()];
     if duplicate{a.push("--audio-dup".into())} Ok(a)
 }
+
+const BRIDGE_BATCH:usize=8;
+const BRIDGE_SEEN_LIMIT:usize=2048;
+// Select only requests this poll will handle. No mutation of seen while scanning.
+fn bridge_batch(raw:&str,token:&str,seen:&HashSet<String>)->Result<Vec<(String,String)>>{
+    if raw.len()>49152{return Err("Bridge queue exceeds budget".into())}
+    let mut batch=Vec::new();
+    let mut picked=HashSet::new();
+    let remaining=BRIDGE_SEEN_LIMIT.saturating_sub(seen.len());
+    for line in raw.lines(){
+        let mut fields=line.split('|');
+        let (Some(t),Some(id),Some(pkg))=(fields.next(),fields.next(),fields.next()) else{continue};
+        if fields.next().is_some()||t!=token||Uuid::parse_str(id).is_err()||!valid_package(pkg)||pkg==DESKTOP||seen.contains(id)||!picked.insert(id){continue}
+        if remaining==0{return Err("Bridge request budget exhausted; reopen Desktop".into())}
+        batch.push((id.to_owned(),pkg.to_owned()));
+        if batch.len()>=BRIDGE_BATCH.min(remaining){break}
+    }
+    Ok(batch)
+}
+
 impl Sessions {
     fn start(&mut self,tools:&Tools,view:SessionView,args:Vec<String>)->Result<()>{
         let key=(view.serial.clone(),view.package.clone());
