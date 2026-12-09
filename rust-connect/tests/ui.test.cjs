@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const vm=require('node:vm');
 const path=require('node:path');
-const source=fs.readFileSync(path.join(__dirname,'app.js'),'utf8');
+const source=fs.readFileSync(path.join(__dirname,'../ui/app.js'),'utf8');
 class Element{
  constructor(){this.children=[];this.value='';this.disabled=false;this.hidden=false;this.open=false;this.textContent='';this.classList={toggle(){}};this.attributes={}}
  get firstChild(){return this.children[0]}

@@ -1,4 +1,4 @@
-# Batch 20 — Rust Edition Alpha (v0.18.0)
+# Rust Edition Alpha (v0.18.1)
 This branch introduces an independent desktop implementation. Main's Python Connect v0.17.4 and Kotlin APK v0.13.0 stay unchanged. This is the first migration batch, not feature parity and not a finished all-Rust replacement.
 
 ## Implemented in Rust source
@@ -18,3 +18,6 @@ cargo test -p droiddesk-core
 cargo build --release -p droiddesk-connect
 ```
 Run target/release/droiddesk-connect (or .exe). CI builds binary artifacts only, not installer, bundled tools, notarized app, or release. Cargo dependency resolution is not yet locked in repo; CI uploads its Cargo.lock, pin reviewed lock before release. Do not use for unsaved work; close stable Connect before Alpha, unlock phone, use APK v0.13.0. Test catalog, Desktop, child app, audio, Finder and disconnect. All device and visual checks pending. Rust is not a guarantee against resource exhaustion or higher FPS.
+
+## Batch 21 regression update
+See [logic corrections and tests](../docs/RUST-ALPHA-LOGIC-FIX.md). Run `node --test tests/ui.test.cjs` from rust-connect. Tests use actual UI handlers in a simulated DOM/IPC harness, not physical phones or a rendered WebView.
