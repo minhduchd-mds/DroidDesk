@@ -3,10 +3,14 @@ const $=id=>document.getElementById(id);
 const invoke=(name,args={})=>window.__TAURI__.core.invoke(name,args);
 const desktop='com.droiddesk.workspace';
 let device='',apps=[],selected='',sessions=[],busy=false,polling=false,ready=false,parts=[],pairing=false;
+let revision=0,deviceEpoch=0,finderEpoch=0,finderSerial='',finderDeviceEpoch=-1;
 function status(s){$('status').textContent=String(s)}
-function controls(){for(const b of document.querySelectorAll('[data-device]'))b.disabled=!ready||busy;$('open').disabled=!ready||busy||!selected||$('apps-view').hidden;}
+function controls(){for(const b of document.querySelectorAll('[data-device]'))b.disabled=!ready||busy;$('open').disabled=!ready||busy||!selected||$('apps-view').hidden;$('device').disabled=busy;$('refresh').disabled=busy;}
 function node(tag,text){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;return el}
-async function action(fn){if(busy)return;busy=true;controls();try{await fn()}catch(e){status(e)}finally{busy=false;controls()}}
+async function action(fn){if(busy)return;revision++;busy=true;controls();try{await fn()}catch(e){status(e)}finally{busy=false;controls()}}
+function clearCatalog(){apps=[];selected='';appRows()}
+function invalidateFinder(){finderEpoch++;finderSerial='';finderDeviceEpoch=-1;parts=[];if($('finder-dialog').open)$('finder-dialog').close();$('files').replaceChildren();$('folder').textContent=''}
+function setDevice(next,nextReady){if(device!==next||ready!==nextReady){deviceEpoch++;device=next;ready=nextReady;invalidateFinder();clearCatalog()}else{device=next;ready=nextReady}controls()}
 function appRows(){
  const q=$('search').value.trim().toLowerCase();const rows=apps.filter(a=>(a.label+' '+a.package).toLowerCase().includes(q)&&a.package!==desktop).sort((a,b)=>a.label.localeCompare(b.label,'vi'));
  const body=$('apps');body.replaceChildren();$('empty').hidden=rows.length>0;
@@ -19,17 +23,17 @@ function appRows(){
 }
 function renderSessions(){const rows=sessions.filter(s=>s.serial===device);$('session-count').textContent=rows.length;$('desktop').firstChild.textContent=rows.some(s=>s.package===desktop)?'Desktop đang chạy ':'Mở Desktop Android ';const body=$('sessions');body.replaceChildren();
  for(const s of rows){const tr=node('tr');const td=node('td');const b=node('button','Đóng');b.onclick=()=>action(async()=>{if(!confirm('Đóng phiên? Hãy lưu dữ liệu trước.'))return;await invoke('close_session',{serial:s.serial,package:s.package});status('Đã yêu cầu đóng phiên.');await refresh()});td.append(b);tr.append(node('td',s.package),node('td',s.size),node('td',String(s.fps||'—')),td);body.append(tr)}}
-async function refresh(){if(polling)return;polling=true;try{
- const data=await invoke('snapshot',{serial:device||null});const old=device;const list=$('device');list.replaceChildren(node('option','Chọn thiết bị'));list.firstChild.value='';
+async function refresh(){if(polling)return;polling=true;const generation=revision;try{
+ const data=await invoke('snapshot',{serial:device||null});if(generation!==revision)return;const old=device;const list=$('device');list.replaceChildren(node('option','Chọn thiết bị'));list.firstChild.value='';
  for(const d of data.devices){const opt=node('option',d.serial+' · '+d.state);opt.value=d.serial;list.append(opt)}
- device=data.devices.some(d=>d.serial===old)?old:(data.devices.find(d=>d.state==='device')?.serial||'');list.value=device;
- const wasReady=ready;ready=data.devices.some(d=>d.serial===device&&d.state==='device');
- if(old!==device||wasReady&&!ready){apps=[];selected='';appRows()}
+ const next=data.devices.some(d=>d.serial===old)?old:(data.devices.find(d=>d.state==='device')?.serial||'');
+ setDevice(next,data.devices.some(d=>d.serial===next&&d.state==='device'));list.value=device;
+ if(!data.catalog_ready.includes(device))clearCatalog();
  $('ready').textContent=data.devices.filter(d=>d.state==='device').length+' sẵn sàng';$('waiting').textContent=data.devices.filter(d=>d.state==='unauthorized').length+' chờ cấp quyền';
  sessions=data.sessions;renderSessions();if(data.messages.length)status(data.messages.join('\n'));controls()
- }catch(e){ready=false;controls();status(e)}finally{polling=false}}
+ }catch(e){if(generation===revision){setDevice(device,false);clearCatalog();status(e)}}finally{polling=false}}
 async function launch(pkg){if(!pkg)return;await action(async()=>{status(await invoke('launch',{serial:device,package:pkg,profile:$('profile').value,audioMode:$('audio-mode').value,codec:$('codec').value}));await refresh()})}
-$('device').onchange=()=>{device=$('device').value;ready=false;apps=[];selected='';appRows();refresh()};
+$('device').onchange=()=>{if(busy){$('device').value=device;return}revision++;setDevice($('device').value,false);refresh()};
 $('refresh').onclick=refresh;$('sync').onclick=()=>action(async()=>{const serial=device;const rows=await invoke('sync_apps',{serial});if(serial===device){apps=rows;appRows();status(rows.length+' ứng dụng đã đồng bộ.')}});
 $('desktop').onclick=()=>launch(desktop);$('open').onclick=()=>launch(selected);$('search').oninput=appRows;
 $('reconnect').onclick=()=>action(async()=>{await invoke('audio',{serial:device,mode:$('audio-mode').value,codec:$('codec').value});status('Đã yêu cầu cập nhật âm thanh.');await refresh()});
