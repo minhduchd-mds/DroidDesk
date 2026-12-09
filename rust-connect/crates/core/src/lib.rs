@@ -4,3 +4,4 @@ pub mod device;
 pub mod catalog;
 pub mod session;
 pub mod finder;
+pub mod recovery;
