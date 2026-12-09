@@ -125,20 +125,28 @@ impl Sessions {
         let script=format!("test \"$(cat files/pc-window-session)\" = {token} && touch files/pc-window-session && head -c 49153 files/pc-window-requests");
         let raw=tools.adb(serial,&["shell",&format!("run-as {DESKTOP} sh -c '{script}'")],5).await?;
         if raw.len()>49152{return Err("Bridge queue exceeds budget".into())}
-        let mut jobs=vec![];let mut messages=vec![];
-        if let Some(b)=self.bridges.get_mut(serial){
-            for line in raw.lines().take(500){
-                let f:Vec<_>=line.split('|').collect();
-                if f.len()!=3||f[0]!=token||Uuid::parse_str(f[1]).is_err()||!valid_package(f[2])||f[2]==DESKTOP{continue}
-                if b.seen.len()>=2048{return Err("Bridge request budget exhausted; reopen Desktop".into())}
-                if b.seen.insert(f[1].into()){
-                    if f[2]=="com.droiddesk.files"{messages.push("Finder request: open Finder in Connect.".into());}
-                    else if allowed.contains(f[2]){jobs.push(f[2].to_owned());}
-                    else{messages.push("App not in verified catalog; sync apps.".into());}
+        let batch=bridge_batch(&raw,&token,&self.bridges.get(serial).ok_or("Desktop session ended")?.seen)?;
+        let mut messages=vec![];
+        for (id,pkg) in batch{
+            messages.extend(self.reap().await);
+            if !self.bridges.get(serial).is_some_and(|b|b.token==token){break}
+            let message=if pkg=="com.droiddesk.files"{
+                "Finder request: open Finder in Connect.".into()
+            }else if !allowed.contains(&pkg){
+                format!("{pkg}: app not in verified catalog; sync apps and try again.")
+            }else{
+                match self.launch(tools,serial,&pkg,profile).await{
+                    Ok(())=>format!("{pkg}: video process started."),
+                    Err(e)=>format!("{pkg}: {e}")
                 }
-            }
+            };
+            // A request is consumed only after its outcome is reported; later requests
+            // are left untouched and can be handled in the next poll.
+            messages.push(message);
+            if let Some(b)=self.bridges.get_mut(serial).filter(|b|b.token==token){
+                b.seen.insert(id);
+            }else{break}
         }
-        for p in jobs.into_iter().take(8){if let Err(e)=self.launch(tools,serial,&p,profile).await{messages.push(e)}}
         Ok(messages)
     }
     pub async fn disconnect_missing(&mut self,ready:&HashSet<String>){
