@@ -1,0 +1,156 @@
+{
+ "name": "MXUI",
+ "version": "1.0.0",
+ "color": {
+  "dark": {
+   "bg": "#0e1a33",
+   "bg2": "#15233f",
+   "surface": "#1e4690",
+   "surface2": "#2a5aa6",
+   "line": "#4a6fb0",
+   "text": "#ffffff",
+   "muted": "#d2def5",
+   "brand": "#1554e6",
+   "brand-hi": "#2f6fe8",
+   "on-brand": "#ffffff",
+   "accent": "#6fb6ff",
+   "on-accent": "#0e1a33",
+   "ok": "#4fd08c",
+   "warn": "#ffb067",
+   "bad": "#ffb4ab"
+  },
+  "light": {
+   "bg": "#f4f7fb",
+   "bg2": "#eef4ff",
+   "surface": "#ffffff",
+   "surface2": "#f1f4f9",
+   "line": "#d9e0ea",
+   "text": "#0e1a33",
+   "muted": "#5b6b85",
+   "brand": "#1554e6",
+   "brand-hi": "#2f6fe8",
+   "on-brand": "#ffffff",
+   "accent": "#dce8ff",
+   "on-accent": "#1554e6",
+   "ok": "#1f7a3a",
+   "warn": "#9a4a00",
+   "bad": "#b3261e"
+  }
+ },
+ "radius": {
+  "xs": 8,
+  "sm": 12,
+  "md": 16,
+  "lg": 20,
+  "xl": 28,
+  "pill": 999
+ },
+ "space": {
+  "1": 4,
+  "2": 8,
+  "3": 12,
+  "4": 16,
+  "5": 20,
+  "6": 24,
+  "8": 32,
+  "12": 48
+ },
+ "font": {
+  "size": {
+   "caption": 12,
+   "body": 14,
+   "title": 16,
+   "heading": 18,
+   "section": 20,
+   "hero": 24
+  },
+  "min-target": 40,
+  "min-target-touch": 48,
+  "min-target-mouse": 24
+ },
+ "glass": {
+  "thin": {
+   "alpha": 0.6,
+   "blur": 12,
+   "saturate": 1.2
+  },
+  "regular": {
+   "alpha": 0.45,
+   "blur": 24,
+   "saturate": 1.4
+  },
+  "thick": {
+   "alpha": 0.3,
+   "blur": 32,
+   "saturate": 1.4
+  }
+ },
+ "elevation": {
+  "1": "0 8px 20px -12px rgba(0,40,45,.35)",
+  "2": "0 14px 30px -16px rgba(0,40,45,.45)",
+  "3": "0 24px 48px -20px rgba(0,40,45,.55)",
+  "4": "0 34px 64px -22px rgba(0,40,45,.65)"
+ },
+ "motion": {
+  "fast": 150,
+  "base": 250,
+  "slow": 350
+ },
+ "contrast_pairs": [
+  [
+   "text",
+   "bg"
+  ],
+  [
+   "text",
+   "surface"
+  ],
+  [
+   "muted",
+   "surface"
+  ],
+  [
+   "muted",
+   "bg"
+  ],
+  [
+   "on-brand",
+   "brand"
+  ],
+  [
+   "on-accent",
+   "accent"
+  ],
+  [
+   "ok",
+   "surface"
+  ],
+  [
+   "warn",
+   "surface"
+  ],
+  [
+   "bad",
+   "surface"
+  ],
+  [
+   "on-brand",
+   "brand-hi"
+  ]
+ ],
+ "note": "Một nguồn token cho mọi giao diện DroidDesk: Desktop Android (kiểu macOS/Windows, Sáng/Tối), màn hình điện thoại, DroidDesk trên máy tính (Tk). Xem MXUI-STANDARD.md.",
+ "window": {
+  "header-mac": 32,
+  "header-windows": 40,
+  "radius-mac": 10,
+  "radius-windows": 8,
+  "button-windows": 48,
+  "light": 12,
+  "light-hit": 24
+ },
+ "icon": {
+  "s": 16,
+  "m": 20,
+  "l": 24
+ }
+}
