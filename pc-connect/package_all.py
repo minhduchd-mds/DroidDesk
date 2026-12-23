@@ -61,12 +61,19 @@ def main(target):
         shutil.copy2(exe, bundle / exe.name)
         for file in ("README.md", "connect.py", "test_connect.py", "package_all.py", "workspace_core.py", "test_workspace.py", "app_catalog.py", "test_catalog.py", "lifecycle_policy.py", "process_inspector.py", "lifecycle_state.py", "lifecycle_ui.py", "test_lifecycle.py", "stream_quality.py", "stream_metrics.py", "quality_ui.py", "test_quality.py", "host_media.py", "adaptive_scheduler.py", "test_scheduler.py", "desktop_design.py", "desktop_state.py", "finder_core.py", "test_desktop.py", "window_native.py", "workspace_recipe.py", "file_transfer.py", "test_advanced.py", "ultra_engine.py", "ultra_report.py", "test_ultra.py", "test_mxui_tokens.py", "QUICK-TEST.md", "launch_compat.py", "launch_queue.py", "test_launch_regression.py", "desktop_audio.py", "finder_window.py", "test_desktop_audio.py", "connect_theme.py", "mxui_tokens.py", "mxui_prefs.py", "mxui_commands.py", "mxui_palette.py", "mxui_dashboard.py", "test_mxui_dashboard.py", "shell_model.py", "shell_view.py", "test_shell_model.py", "phone_update.py", "test_phone_update.py", "window_helper.py", "test_window_helper.py", "dashboard_model.py", "dashboard.py", "test_dashboard.py", "control_policy.py", "glass_art.py", "catalog_table.py", "bounded_io.py", "test_bounded_io.py", "log_tail.py"):
             shutil.copy2(root / file, bundle / file)
+        # Máy chủ scrcpy mang tên DroidDesk (engine/build_server.py); thiếu thì dùng bản chính thức trong tools/.
+        if (root / "engine" / "scrcpy-server").is_file():
+            (bundle / "engine").mkdir(exist_ok=True)
+            for file in ("scrcpy-server", "droiddesk-names.patch", "build_server.py", "README.md"):
+                shutil.copy2(root / "engine" / file, bundle / "engine" / file)
         subprocess.run([str(bundle / exe.name), "--self-test"], cwd=bundle, check=True, timeout=60)
         (bundle / "THIRD-PARTY.txt").write_text(
             "Unmodified official scrcpy distribution: " + BASE + name + "\n"
             "SHA256: " + expected + "\n"
             "Source and license: https://github.com/Genymobile/scrcpy/tree/" + VERSION + "\n"
             "Original dependency license notices are preserved in tools/.\n"
+            "engine/scrcpy-server is that scrcpy v5.0.1 server rebuilt from source with engine/droiddesk-names.patch "
+            "(display and virtual input device are named DroidDesk); Apache License 2.0.\n"
             "ADB source: https://android.googlesource.com/platform/packages/modules/adb/\n",
             encoding="utf-8")
         if not windows:

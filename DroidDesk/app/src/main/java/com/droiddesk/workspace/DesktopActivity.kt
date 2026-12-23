@@ -210,7 +210,7 @@ open class DesktopActivity : Activity(), DisplayManager.DisplayListener {
     }
     private fun dropNotice() { notice?.let { front.remove(it); (it.parent as? android.view.ViewGroup)?.removeView(it) }; notice = null }
     private fun greet() { if (!greeted && isPcDisplay()) { greeted = true; note("Đã kết nối · " + displaySpec()) } }
-    internal fun isPcDisplay() = !onPhone && engine.manager.getDisplay(requestedDisplay)?.name?.equals("scrcpy", true) == true
+    internal fun isPcDisplay() = !onPhone && isEngineDisplay(engine.manager.getDisplay(requestedDisplay)?.name)
     internal fun freeformOn(): Boolean = engine.supportsFreeform ||
         runCatching { Settings.Global.getInt(contentResolver, "enable_freeform_support", 0) != 0 }.getOrDefault(false)
     /** Gửi yêu cầu cho DroidDesk trên máy tính qua cầu nối cục bộ (chỉ khi Desktop mở từ máy tính). */

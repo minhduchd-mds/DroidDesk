@@ -7,7 +7,8 @@ class UltraTests(unittest.TestCase):
     def test_clean_env(self):
         with patch.dict(os.environ,{"SCRCPY_SERVER_PATH":"bad","DROIDDESK_LAB_SUSPEND":"1","DROIDDESK_LAB_ADAPTIVE":"1"}):
             env=clean_engine_env("adb")
-            self.assertNotIn("SCRCPY_SERVER_PATH",env)
+            from ultra_engine import ENGINE_SERVER
+            self.assertEqual(env.get("SCRCPY_SERVER_PATH"),str(ENGINE_SERVER) if ENGINE_SERVER.is_file() else None,"chỉ dùng máy chủ DroidDesk, bỏ biến lạ")
             self.assertNotIn("DROIDDESK_LAB_SUSPEND",env)
             self.assertEqual(env["ADB"],"adb")
     def test_lab_validation(self):

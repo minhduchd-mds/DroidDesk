@@ -1,0 +1,48 @@
+diff --git a/server/src/main/java/com/genymobile/scrcpy/control/UhidManager.java b/server/src/main/java/com/genymobile/scrcpy/control/UhidManager.java
+index 20532c0..b370f9d 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/control/UhidManager.java
++++ b/server/src/main/java/com/genymobile/scrcpy/control/UhidManager.java
+@@ -187,7 +187,7 @@ public final class UhidManager {
+         ByteBuffer buf = ByteBuffer.allocate(280 + reportDesc.length).order(ByteOrder.nativeOrder());
+         buf.putInt(UHID_CREATE2);
+ 
+-        String actualName = name.isEmpty() ? "scrcpy" : name;
++        String actualName = name.isEmpty() ? "DroidDesk" : name;
+         byte[] nameBytes = actualName.getBytes(StandardCharsets.UTF_8);
+         int nameLen = StringUtils.getUtf8TruncationIndex(nameBytes, 127);
+         assert nameLen <= 127;
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
+index 5ed4c73..3e10d58 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/NewDisplayCapture.java
+@@ -232,7 +232,7 @@ public class NewDisplayCapture extends SurfaceCapture {
+                 }
+             }
+             VirtualDisplay vd = ServiceManager.getDisplayManager()
+-                    .createNewVirtualDisplay("scrcpy", displaySize.getWidth(), displaySize.getHeight(), dpi, surface, flags);
++                    .createNewVirtualDisplay("DroidDesk", displaySize.getWidth(), displaySize.getHeight(), dpi, surface, flags);
+             setCurrentVirtualDisplay(vd); // used for client resize
+             int virtualDisplayId = vd.getDisplay().getDisplayId();
+             Ln.i("New display: " + displaySize.getWidth() + "x" + displaySize.getHeight() + "/" + dpi + " (id=" + virtualDisplayId + ")");
+diff --git a/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java b/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java
+index 0768181..7476d41 100644
+--- a/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java
++++ b/server/src/main/java/com/genymobile/scrcpy/video/ScreenCapture.java
+@@ -131,7 +131,7 @@ public class ScreenCapture extends SurfaceCapture {
+ 
+         try {
+             virtualDisplay = ServiceManager.getDisplayManager()
+-                    .createVirtualDisplay("scrcpy", inputSize.getWidth(), inputSize.getHeight(), displayId, surface);
++                    .createVirtualDisplay("DroidDesk", inputSize.getWidth(), inputSize.getHeight(), displayId, surface);
+             Ln.d("Display: using DisplayManager API");
+         } catch (Exception displayManagerException) {
+             if (Build.BRAND.equalsIgnoreCase("oculus") && Build.MODEL.toLowerCase(Locale.ROOT).startsWith("quest")) {
+@@ -212,7 +212,7 @@ public class ScreenCapture extends SurfaceCapture {
+         // On Android 12 preview, SDK_INT is still R (not S), but CODENAME is "S".
+         boolean secure = Build.VERSION.SDK_INT < AndroidVersions.API_30_ANDROID_11 || (Build.VERSION.SDK_INT == AndroidVersions.API_30_ANDROID_11
+                 && !"S".equals(Build.VERSION.CODENAME));
+-        return SurfaceControl.createDisplay("scrcpy", secure);
++        return SurfaceControl.createDisplay("DroidDesk", secure);
+     }
+ 
+     private static void setDisplaySurface(IBinder display, Surface surface, Rect deviceRect, Rect displayRect, int layerStack) {

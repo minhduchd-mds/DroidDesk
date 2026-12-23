@@ -26,5 +26,8 @@ class BrandingTests(unittest.TestCase):
         self.assertTrue((BRANDING/"scrcpy.png").is_file())
         self.assertTrue((BRANDING/"disconnected.png").is_file())
         self.assertEqual(clean_engine_env("adb")["SCRCPY_ICON_DIR"],str(BRANDING))
+        from ultra_engine import ENGINE_SERVER
+        self.assertTrue(ENGINE_SERVER.is_file(),"thiếu máy chủ mang tên DroidDesk")
+        self.assertEqual(clean_engine_env("adb")["SCRCPY_SERVER_PATH"],str(ENGINE_SERVER))
 
 if __name__=="__main__":unittest.main()

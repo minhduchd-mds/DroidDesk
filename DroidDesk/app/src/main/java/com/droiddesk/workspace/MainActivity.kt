@@ -74,7 +74,7 @@ class MainActivity : Activity(), DisplayManager.DisplayListener {
     override fun onDisplayChanged(displayId: Int) { refresh() }
 
     /** Màn hình ngoài thật (HDMI / USB-C), không tính màn hình ảo của máy tính. */
-    private fun external(): List<Screen> = engine.screens().filter { !it.privateDisplay && it.state == Display.STATE_ON && !it.name.equals("scrcpy", true) }
+    private fun external(): List<Screen> = engine.screens().filter { !it.privateDisplay && it.state == Display.STATE_ON && !isEngineDisplay(it.name) }
     private fun maybeAutoLaunch() {
         if (!foreground || ValidationStore.target >= 0 || !prefs.getBoolean("auto_launch", false)) { stableGate.reset(); return }
         val eligible = external(); attemptedDisplays.retainAll(eligible.map { it.id }.toSet()); val s = eligible.singleOrNull()

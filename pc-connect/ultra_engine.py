@@ -1,9 +1,11 @@
 """Ultra release diagnostics and explicit isolated Lab validation."""
 import os,subprocess,sys
 from pathlib import Path
-APP_VERSION="0.23.6"
+APP_VERSION="0.23.7"
 LAB_VERSION="5.0.1-ddlab.2"
 BRANDING=Path(__file__).resolve().parent/"branding"
+# Máy chủ scrcpy 5.0.1 build lại để điện thoại hiện tên "DroidDesk" thay cho "scrcpy" (engine/build_server.py).
+ENGINE_SERVER=Path(__file__).resolve().parent/"engine"/"scrcpy-server"
 def clean_engine_env(adb=None):
     env=os.environ.copy()
     for key in ("SCRCPY_SERVER_PATH","DROIDDESK_LAB_SUSPEND","DROIDDESK_LAB_ADAPTIVE"):
@@ -11,6 +13,7 @@ def clean_engine_env(adb=None):
     if adb:env["ADB"]=adb
     # Icon DroidDesk cho cửa sổ scrcpy (thanh tiêu đề và thanh tác vụ) thay cho icon mặc định.
     if (BRANDING/"scrcpy.png").is_file():env["SCRCPY_ICON_DIR"]=str(BRANDING)
+    if ENGINE_SERVER.is_file():env["SCRCPY_SERVER_PATH"]=str(ENGINE_SERVER)
     return env
 def validate_lab(root,run):
     folder=Path(root).resolve()

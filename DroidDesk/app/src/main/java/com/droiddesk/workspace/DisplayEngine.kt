@@ -10,6 +10,13 @@ import android.hardware.usb.UsbManager
 import android.view.Display
 import android.os.Build
 
+/**
+ * Màn hình ảo do DroidDesk Engine dựng cho máy tính. Từ 0.23.7 máy chủ đặt tên "DroidDesk";
+ * vẫn nhận "scrcpy" của bản máy tính cũ hoặc scrcpy chính thức.
+ */
+internal fun isEngineDisplay(name: String?) = name != null && (name.equals("DroidDesk", true) || name.equals("scrcpy", true))
+
+
 internal data class Screen(val id:Int,val name:String,val width:Int,val height:Int,val hz:Float,val presentation:Boolean,val privateDisplay:Boolean,val state:Int)
 internal sealed class LaunchResult {
     object Started : LaunchResult()

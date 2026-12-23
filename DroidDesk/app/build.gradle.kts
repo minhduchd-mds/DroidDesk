@@ -6,8 +6,8 @@ android {
         applicationId = "com.droiddesk.workspace"
         minSdk = 29
         targetSdk = 35
-        versionCode = 34
-        versionName = "0.23.6"
+        versionCode = 35
+        versionName = "0.23.7"
     }
     // Ký bản phát hành bằng khoá riêng của DroidDesk. Khoá và mật khẩu KHÔNG nằm trong mã nguồn:
     // scripts/build-release.ps1 hỏi mật khẩu rồi truyền qua biến môi trường cho lần build đó.
