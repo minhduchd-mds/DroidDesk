@@ -1,0 +1,16 @@
+AndroidManifest.xml:2: Warning: Not targeting the latest versions of Android; compatibility modes apply. Consider testing and updating this version. Consult the android.os.Build.VERSION_CODES javadoc for details. [OldTargetApi]
+  <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
+                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+AndroidManifest.xml:9: Warning: The attribute android:allowBackup is deprecated from Android 12 and higher and may be removed in future versions. Consider adding the attribute android:dataExtractionRules specifying an @xml resource which configures cloud backups and device transfers on Android 12 and higher. [DataExtractionRules]
+  <application android:label="DroidDesk" android:icon="@drawable/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:supportsRtl="true" android:usesCleartextTraffic="false">
+                                                                                                                                   ~~~~~
+src\com\droiddesk\workspace\DesktopActivity.kt:109: Warning: Custom view `TextView` has setOnTouchListener called on it but does not override performClick [ClickableViewAccessibility]
+        caption.setOnTouchListener { _,event ->
+        ^
+src\com\droiddesk\workspace\DesktopActivity.kt:36: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+        override fun run() { if (::status.isInitialized) status.text = "${displayId()}  ·  ${java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date())}"; handler.postDelayed(this,30_000) }
+                                                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+src\com\droiddesk\workspace\DesktopActivity.kt:89: Warning: Do not concatenate text displayed with setText. Use resource string with placeholders. [SetTextI18n]
+    private fun updateCount() { windowsButton.text = "Cửa sổ (${panels.size})" }
+                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~
+0 errors, 5 warnings

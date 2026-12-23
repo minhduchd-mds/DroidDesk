@@ -1,0 +1,10 @@
+<!-- TỰ SINH từ design/mxui/shell/icons/usb.svg (render_shell.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="20" android:viewportHeight="20">
+    <path android:pathData="M9.16667 5.83333C9.16667 6.29357 8.79357 6.66667 8.33333 6.66667C7.8731 6.66667 7.5 6.29357 7.5 5.83333C7.5 5.3731 7.8731 5 8.33333 5C8.79357 5 9.16667 5.3731 9.16667 5.83333Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M4.16667 16.6667C4.16667 17.127 3.79357 17.5001 3.33333 17.5001C2.8731 17.5001 2.5 17.127 2.5 16.6667C2.5 16.2065 2.8731 15.8334 3.33333 15.8334C3.79357 15.8334 4.16667 16.2065 4.16667 16.6667Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M3.91671 16.0833L15.8334 4.16661" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M17.5 2.5L15 3.33333L16.6667 5L17.5 2.5Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M7.71643 6.39997L4.16643 9.99997L5.8331 14.1666" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M8.33357 11.6666L12.5002 13.3333L15.4169 10.4166" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M15 9.99994L15.8333 9.16661L16.6667 9.99994L15.8333 10.8333L15 9.99994Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.42857" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

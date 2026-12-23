@@ -1,0 +1,13 @@
+.gradle/
+.idea/
+**/build/
+local.properties
+*.jks
+*.keystore
+*.apk
+
+__pycache__/
+*.pyc
+
+# Khoá ký bản phát hành: không bao giờ đưa vào mã nguồn
+signing/

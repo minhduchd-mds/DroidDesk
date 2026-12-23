@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TỰ SINH từ mxui.tokens.json -->
+<resources>
+    <color name="mx_bg">#071A1D</color>
+    <color name="mx_bg2">#0B2427</color>
+    <color name="mx_surface">#0F2D32</color>
+    <color name="mx_surface2">#14383E</color>
+    <color name="mx_line">#2A5258</color>
+    <color name="mx_text">#E8F3F2</color>
+    <color name="mx_muted">#9FB7B8</color>
+    <color name="mx_brand">#0F6E78</color>
+    <color name="mx_brand_hi">#1A8F8A</color>
+    <color name="mx_on_brand">#FFFFFF</color>
+    <color name="mx_accent">#FFC85A</color>
+    <color name="mx_on_accent">#1B1300</color>
+    <color name="mx_ok">#7BE0B0</color>
+    <color name="mx_warn">#FFB366</color>
+    <color name="mx_bad">#FF9B8F</color>
+</resources>

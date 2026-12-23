@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TỰ SINH từ mxui.tokens.json -->
+<resources>
+    <color name="mx_bg">#F7F9FA</color>
+    <color name="mx_bg2">#ECF4F3</color>
+    <color name="mx_surface">#FFFFFF</color>
+    <color name="mx_surface2">#EEF5F4</color>
+    <color name="mx_line">#CFDCDC</color>
+    <color name="mx_text">#0D1B1E</color>
+    <color name="mx_muted">#4A5D61</color>
+    <color name="mx_brand">#0F6E78</color>
+    <color name="mx_brand_hi">#1A8F8A</color>
+    <color name="mx_on_brand">#FFFFFF</color>
+    <color name="mx_accent">#FFC85A</color>
+    <color name="mx_on_accent">#1B1300</color>
+    <color name="mx_ok">#0B7A4B</color>
+    <color name="mx_warn">#9A4A00</color>
+    <color name="mx_bad">#B3261E</color>
+    <dimen name="mx_radius_xs">8dp</dimen>
+    <dimen name="mx_radius_sm">12dp</dimen>
+    <dimen name="mx_radius_md">16dp</dimen>
+    <dimen name="mx_radius_lg">22dp</dimen>
+    <dimen name="mx_radius_xl">28dp</dimen>
+    <dimen name="mx_space_1">4dp</dimen>
+    <dimen name="mx_space_2">8dp</dimen>
+    <dimen name="mx_space_3">12dp</dimen>
+    <dimen name="mx_space_4">16dp</dimen>
+    <dimen name="mx_space_5">24dp</dimen>
+    <dimen name="mx_space_6">32dp</dimen>
+    <dimen name="mx_space_7">48dp</dimen>
+    <dimen name="mx_min_target">48dp</dimen>
+</resources>

@@ -1,0 +1,15 @@
+DroidDesk v0.3.0 — static QA
+DesktopActivity.kt: 0 syntax errors
+MainActivity.kt: 0 syntax errors
+AppCatalog.kt: 0 syntax errors
+DisplayEngine.kt: 0 syntax errors
+WindowPreset.kt: 0 syntax errors
+MacVisuals.kt: 0 syntax errors
+DeskPresentation.kt: 0 syntax errors
+SecondaryHomeActivity.kt: 0 syntax errors
+ShortcutStore.kt: 0 syntax errors
+Ui.kt: 0 syntax errors
+XML: 3 files parsed
+GitHub Actions YAML: parsed, artifact config checked
+PC Bridge: 3 mocked command routing cases + 3 input rejection cases passed
+No Gradle or Android platform SDK available. No APK compiled; no hardware or ADB commands executed.

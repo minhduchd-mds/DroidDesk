@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.gradle/
+.kotlin/
+build/
+local.properties
+*.jks
+*.keystore
+*.apk
+*.idsig

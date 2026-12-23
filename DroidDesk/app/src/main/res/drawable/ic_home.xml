@@ -1,0 +1,4 @@
+<!-- TỰ SINH từ design/mxui/shell/icons/home.svg (render_shell.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="18.4615" android:viewportHeight="18.4615">
+    <path android:pathData="M2.30769 6.92308L9.23077 1.53846L16.1538 6.92308V15.3846C16.1538 15.7926 15.9918 16.184 15.7032 16.4725C15.4147 16.761 15.0234 16.9231 14.6154 16.9231H3.84615C3.43813 16.9231 3.04681 16.761 2.7583 16.4725C2.46978 16.184 2.30769 15.7926 2.30769 15.3846V6.92308Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.53846" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

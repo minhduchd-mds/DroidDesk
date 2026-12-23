@@ -1,0 +1,6 @@
+<!-- TỰ SINH từ design/mxui/shell/icons/monitor.svg (render_shell.py) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="19" android:viewportHeight="19">
+    <path android:pathData="M3.16667 2.375H15.8333C16.7078 2.375 17.4167 3.08388 17.4167 3.95833V11.875C17.4167 12.7495 16.7078 13.4583 15.8333 13.4583H3.16667C2.29222 13.4583 1.58333 12.7495 1.58333 11.875V3.95833C1.58333 3.08388 2.29222 2.375 3.16667 2.375Z" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.58333" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M6.33333 16.625H12.6667" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.58333" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M9.5 13.4583V16.625" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.58333" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

@@ -1,0 +1,11 @@
+# QA 0.2.0
+Kotlin PSI syntax-only, no Android API resolution or Gradle build.
+DesktopActivity.kt: 0 syntax errors
+MainActivity.kt: 0 syntax errors
+AppCatalog.kt: 0 syntax errors
+DisplayEngine.kt: 0 syntax errors
+MacVisuals.kt: 0 syntax errors
+DeskPresentation.kt: 0 syntax errors
+Ui.kt: 0 syntax errors
+XML parsed: manifest, styles, launcher vector.
+Android SDK / Gradle absent. APK, lint, emulator and physical HDMI tests NOT RUN.

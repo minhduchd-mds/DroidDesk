@@ -1,0 +1,35 @@
+v0.6 local tests — actual pure Kotlin JVM and mocked Python ADB tests
+PASS no hub no display
+PASS USB only
+PASS hub not enumerated but display ready
+PASS off or private display
+PASS one usable among multiple
+PASS negative USB count no proof
+PASS two separate visible multi-window tasks
+PASS no probe result
+PASS wrong destination
+PASS same task
+PASS invalid task
+PASS fullscreen or mode ignored
+PASS closed or hidden
+PASS layout not ready
+PASS wrong code
+PASS correct code
+PASS expired session
+PASS wrong monitor
+PASS invalid code format
+19 tests passed
+test_all_capture (test_hardware_lab.HardwareLabTests.test_all_capture) ... ok
+test_invalid_bounds (test_hardware_lab.HardwareLabTests.test_invalid_bounds) ... ok
+test_no_overwrite (test_hardware_lab.HardwareLabTests.test_no_overwrite) ... ok
+test_nonzero (test_hardware_lab.HardwareLabTests.test_nonzero) ... ok
+test_partial_capture (test_hardware_lab.HardwareLabTests.test_partial_capture) ... ok
+test_resize_command (test_hardware_lab.HardwareLabTests.test_resize_command) ... ok
+test_resize_failure (test_hardware_lab.HardwareLabTests.test_resize_failure) ... ok
+test_resize_requires_confirmation (test_hardware_lab.HardwareLabTests.test_resize_requires_confirmation) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.006s
+
+OK
+XML and workflow YAML parse OK. Android SDK/Gradle/ADB unavailable; no Android compile, emulator or physical hardware results.
