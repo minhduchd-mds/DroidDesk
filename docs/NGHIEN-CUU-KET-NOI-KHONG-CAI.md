@@ -50,9 +50,31 @@ Hợp làm **chế độ dự phòng** khi không bật được Gỡ lỗi USB.
 
 Điện thoại giữ sẵn bản DroidDesk chạy ngay (portable) trong bộ nhớ; người dùng chép ra máy tính rồi chạy. Vẫn là chạy chương trình trên máy lạ (SmartScreen cảnh báo, máy công ty thường chặn), nên chỉ là phương án phụ.
 
+### D. Samsung DeX làm thế nào, có học theo được không
+
+DeX "cắm là nhận" vì đầu kia là **màn hình**, không phải máy tính:
+
+| Cách | Giao thức | Ghi chú |
+|---|---|---|
+| Cáp USB-C sang HDMI, dock | **DisplayPort Alt Mode**: cổng USB-C của điện thoại xuất thẳng tín hiệu hình ([NextTools](https://nexttools.net/does-samsung-dex-work-with-usb-c-to-hdmi/)) | Cần phần cứng hỗ trợ; cổng USB-C của laptop chỉ xuất hình, không nhận hình |
+| Không dây | **Miracast** tới TV Samsung từ 2018, Smart Monitor ([hướng dẫn DeX](https://samscopes.com/samsung-dex-guide/)) | macOS không có bộ nhận Miracast |
+| DeX for PC / Mac | Ứng dụng cài trên máy tính, nối qua USB hoặc Wi-Fi | Đã ngừng: macOS từ 01/2022 ([SamMobile](https://www.sammobile.com/news/samsung-dex-shutting-down-windows-7-macos/), [Android Community](https://androidcommunity.com/samsung-to-discontinue-dex-for-pc-mac-by-january-2022-20211115/)); Windows theo lộ trình ngừng ([Thurrott](https://www.thurrott.com/mobile/313957/samsung-sunsetting-dex-app-for-windows)) |
+
+Kết luận: chính Samsung cũng cần cài phần mềm khi đầu kia là máy tính. Cách DisplayPort chỉ dùng được cho máy có xuất hình qua USB-C, và ra màn hình rời chứ không ra laptop.
+
+### E. Android Open Accessory 2.0: kênh USB không cần Gỡ lỗi USB
+
+AOA là giao thức USB chính thức cho phụ kiện ([AOSP AOA 2.0](https://source.android.com/docs/core/interaction/accessories/aoa2), [AOA 1.0](https://source.android.com/docs/core/interaction/accessories/aoa)). Máy chủ USB (ở đây là trang web dùng WebUSB) gửi yêu cầu điều khiển để đưa điện thoại vào chế độ phụ kiện; **không cần bật Gỡ lỗi USB**. AOA 2.0 còn cho máy chủ đăng ký **chuột và bàn phím HID** với điện thoại, nên điều khiển được mà không cần Trợ năng.
+
+Ghép với hướng B: trang web bật chế độ phụ kiện và gửi chuột / phím qua HID; app DroidDesk quay màn hình (MediaProjection) và gửi hình qua kênh phụ kiện. Vẫn chỉ là **chiếu lại** màn hình điện thoại. Tài liệu AOA không nói về truyền hình, nên phần hình là thiết kế riêng cần làm thử.
+
+### Trên macOS
+
+Không có cách cắm là tự hiện, kể cả với Samsung. Hướng A chạy trên Chrome / Edge cho Mac và **không cần cài driver**, nên Mac là nơi dễ nhất cho DroidDesk Web. scrcpy chạy tốt trên Mac nhưng phải cài. Mac có bộ nhận AirPlay sẵn, nhưng Android không phát AirPlay; tự làm bên phát dùng giao thức không công khai, không khuyên dùng.
+
 ## Đề xuất lộ trình
 
 1. **Thử nghiệm nhanh (1–2 ngày):** chạy Tango trên Chrome với điện thoại thật, trên Windows và macOS. Đo: có phải cài WinUSB không, độ trễ, số hình/giây ở 2472 × 1392.
 2. **Điện thoại nhận biết máy chưa cài:** cắm cáp mà sau vài giây máy tính không gửi `pcHello` thì hiện thẻ hướng dẫn + QR (thay đổi nhỏ trong `MainActivity` / `PcLink`).
 3. **DroidDesk Web 0.24:** chuyển luồng kết nối (`connect.py`, `shell_model.py`) sang TypeScript trên ya-webadb, dùng lại giao thức `bridge*`, `wm*` của `AppCatalogProvider` và `WmHelper`.
-4. **Chế độ dự phòng B** nếu cần dùng ở nơi không cho bật Gỡ lỗi USB.
+4. **Chế độ dự phòng B + E** (chiếu lại qua AOA) nếu cần dùng ở nơi không cho bật Gỡ lỗi USB.
