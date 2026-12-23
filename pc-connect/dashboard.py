@@ -192,7 +192,12 @@ class Dashboard:
             ("Đọc nhiệt / RAM",h.sample_resources,True),("Chiếu điện thoại",h.mirror,True),
             ("Xuất báo cáo",h.export_ultra_report,False),("Chi tiết trạng thái",self.status_details,False)):
             menu.add_command(label=title,command=fn,state="normal" if not needs_device or ready else "disabled")
+        menu.add_separator()
+        menu.add_command(label="Dùng giao diện MXUI (khởi động lại)",command=lambda:self.switch_ui("mxui"))
         return menu
+    def switch_ui(self,mode):
+        from mxui_prefs import save_mode,switch_message
+        save_mode(mode);self.host.status.set(switch_message(mode))
     def quick_actions(self):
         h=self.host;menu=self.build_tools_menu()
         try:menu.tk_popup(h.winfo_pointerx(),h.winfo_pointery())

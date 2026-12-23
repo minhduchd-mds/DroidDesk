@@ -21,7 +21,7 @@ def parse_caps(raw):
 def fetch_caps(run,adb,serial):
     result=run([adb,"-s",serial,"shell","content","call","--uri","content://com.droiddesk.workspace.catalog","--method","capabilities"],timeout=30)
     if not re.search(r"\bok=true\b",result):raise ValueError("Cần APK v0.12 và ADB được cấp quyền.")
-    return parse_caps(run([adb,"-s",serial,"exec-out","run-as","com.droiddesk.workspace","cat","files/pc-encoder-capabilities.json"],timeout=15))
+    return parse_caps(run([adb,"-s",serial,"exec-out","content","read","--uri","content://com.droiddesk.workspace.catalog/pc-encoder-capabilities.json"],timeout=15))
 def plan(rows,mode,codec,portrait=False):
     if mode not in MODES or codec not in MIME:raise ValueError("Unsupported streaming mode")
     w,h,fps,mbps=MODES[mode]

@@ -25,7 +25,7 @@ def parse_catalog(raw):
 def fetch_catalog(run,adb,serial):
     out=run([adb,"-s",serial,"shell","content","call","--uri","content://com.droiddesk.workspace.catalog","--method","refresh"],timeout=45)
     if not re.search(r"\bok=true\b",out):raise RuntimeError("Catalog unavailable: install Android v0.11 and approve ADB.")
-    raw=run([adb,"-s",serial,"exec-out","run-as","com.droiddesk.workspace","cat","files/pc-app-catalog.json"],timeout=20)
+    raw=run([adb,"-s",serial,"exec-out","content","read","--uri","content://com.droiddesk.workspace.catalog/pc-app-catalog.json"],timeout=20)
     return parse_catalog(raw)
 def app_title(catalog,pkg):
     return catalog.get(pkg,{}).get("label") or pkg

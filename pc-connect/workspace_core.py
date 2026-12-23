@@ -5,6 +5,7 @@ from pathlib import PurePosixPath
 ROOT="/storage/emulated/0"
 FOLDERS=("Download","Documents","DCIM","Pictures","Movies","Music")
 FILES_REQUEST="com.droiddesk.files"
+CLOSE_REQUEST="com.droiddesk.close"   # bấm "Ngắt kết nối" trên điện thoại
 PKG=re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 def launcher_packages(output):
     result=set()

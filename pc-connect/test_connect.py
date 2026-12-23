@@ -1,4 +1,5 @@
 import unittest
+import connect
 from connect import performance_options, session_budget, valid_resolution, PERFORMANCE, bridge_command, bridge_requests, child_command, devices_from_output, packages_from_output, app_command, device_states, endpoint, pair_command, connection_summary, session_options, mirror_command, DESKTOP_SIZE, DESKTOP_PACKAGE
 
 class ConnectTests(unittest.TestCase):
@@ -8,6 +9,10 @@ class ConnectTests(unittest.TestCase):
         self.assertEqual(packages_from_output("package:com.android.settings\npackage:bad;cmd\npackage:com.android.settings\n"),["com.android.settings"])
     def test_app(self):
         cmd=app_command("scrcpy","ABC","com.android.settings","1280x800/160","--new-display --start-app --flex-display --no-vd-destroy-content")
+        self.assertIn("--window-title=DroidDesk · com.android.settings",cmd)
+        desk=app_command("scrcpy","ABC","com.droiddesk.workspace","1920x1080/160","--new-display --start-app")
+        self.assertIn("--window-title=DroidDesk",desk)
+        self.assertFalse(any("com.droiddesk.workspace" in a for a in desk if a.startswith("--window-title")))
         self.assertIn("--start-app=com.android.settings",cmd)
         self.assertIn("--new-display=1280x800/160",cmd)
         self.assertIn("--no-audio",cmd)
@@ -61,9 +66,24 @@ class ConnectTests(unittest.TestCase):
         request="12345678-1234-1234-1234-123456789abc"
         text=f"{token}|{request}|com.android.settings\n"+"b"*32+f"|{request}|com.android.chrome\n"+f"{token}|{request}|bad;cmd\n"
         self.assertEqual(list(bridge_requests(text,token)),[(request,"com.android.settings")])
-        self.assertIn("run-as com.droiddesk.workspace",bridge_command("adb","ABC",token,True)[-1])
+        # 0.22.3+: không dùng run-as (bản phát hành), đi qua ContentProvider chỉ cho ADB shell
+        init=bridge_command("adb","ABC",token,True)
+        self.assertNotIn("run-as"," ".join(init))
+        self.assertEqual(init[-6:],["--uri","content://com.droiddesk.workspace.catalog","--method","bridgeInit","--arg",token])
+        self.assertEqual(bridge_command("adb","ABC",token)[-3],"bridgePoll")
+        # "content call" trả Bundle[{r=dòng1,dòng2}]
+        bundle=f"Result: Bundle[{{r={token}|{request}|com.android.settings,{token}|{request}|bad;cmd}}]"
+        self.assertEqual(list(bridge_requests(bundle,token)),[(request,"com.android.settings")])
         with self.assertRaises(ValueError):
             bridge_command("adb","ABC","bad;cmd",True)
+    def test_phone_handshake_and_desktop_geometry(self):
+        from connect import device_models,hello_command,hello_reply,desktop_geometry
+        self.assertEqual(device_models("List of devices attached\nA device product:x model:Redmi_Note_10_Pro device:y\nB unauthorized usb:1-1\n"),{"A":"Redmi Note 10 Pro"})
+        self.assertEqual(hello_command("adb","A","Máy của An; rm -rf")[-1],"M-y-c-a-An-rm--rf")
+        self.assertEqual(hello_command("adb","A","***")[-1],"PC")
+        self.assertEqual(hello_reply("Result: Bundle[{open=true, auto=false}]"),{"open":True,"auto":False})
+        self.assertIsNone(hello_reply("Error while accessing provider"))
+        self.assertEqual(desktop_geometry(100,60,1600,900,1.25),{"--window-x":"125","--window-y":"75","--window-width":"2000","--window-height":"1125"})
     def test_child_window_has_controls_and_no_audio_conflict(self):
         flags="--new-display --start-app --no-power-on --no-vd-destroy-content --window-width --window-height --window-x --window-y --max-fps"
         cmd=child_command("scrcpy","ABC","com.android.settings",flags,1920,1080,1)
@@ -86,6 +106,33 @@ class ConnectTests(unittest.TestCase):
         args=performance_options("--max-fps --video-bit-rate --video-codec --video-buffer",15,"1M")
         self.assertEqual(args,["--max-fps=15","--video-bit-rate=1M","--video-codec=h264","--video-buffer=0"])
         self.assertEqual(performance_options("--help",15,"1M"),[])
+
+class KeepAwakeTests(unittest.TestCase):
+    def test_prefers_the_option_that_changes_no_phone_setting(self):
+        self.assertIn("--keep-active",session_options("--stay-awake --keep-active --no-audio",keep_awake=True))
+        self.assertNotIn("--stay-awake",session_options("--stay-awake --keep-active --no-audio",keep_awake=True))
+        self.assertIn("--stay-awake",session_options("--stay-awake --no-audio",keep_awake=True))
+
+class CloseAppsWithDisplayTests(unittest.TestCase):
+    def test_miui_never_moves_windows_back_to_the_phone(self):
+        cmd=["e","--no-vd-destroy-content","--x"]
+        self.assertEqual(connect.close_apps_with_display(cmd,True),["e","--x"]);self.assertEqual(connect.close_apps_with_display(cmd,False),cmd)
+
+class KeyguardTests(unittest.TestCase):
+    def test_reads_the_lock_state(self):
+        self.assertTrue(connect.keyguard_showing("    isKeyguardShowing=true\n"));self.assertFalse(connect.keyguard_showing("isKeyguardShowing=false"));self.assertFalse(connect.keyguard_showing(""))
+
+class EngineFailureTests(unittest.TestCase):
+    def test_only_encoder_trouble_lowers_the_quality(self):
+        for line in ("[server] ERROR: Could not open video encoder","android.media.MediaCodec$CodecException: Error 0x80001001","Capture/encoding error"):
+            self.assertTrue(connect.encoder_failed(["INFO: x",line]),line)
+        for line in ("java.lang.ClassNotFoundException: com.genymobile.scrcpy.Server","ERROR: Server connection failed","Aborted"):
+            self.assertFalse(connect.encoder_failed([line]),line)
+
+class RefreshPaceTests(unittest.TestCase):
+    def test_replug_is_seen_quickly_once_the_session_ended(self):
+        self.assertFalse(connect.refresh_due(100,95,True));self.assertTrue(connect.refresh_due(105,95,True))
+        self.assertFalse(connect.refresh_due(96,95,False));self.assertTrue(connect.refresh_due(97,95,False))
 
 if __name__ == "__main__":
     unittest.main()

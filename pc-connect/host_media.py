@@ -15,6 +15,8 @@ def audio_command(scrcpy,serial,flags,codec="opus",buffer=100,duplicate=False):
         if "--audio-dup" not in flags:raise ValueError("Không hỗ trợ audio-dup")
         cmd.append("--audio-dup")
     if "--no-power-on" in flags:cmd.append("--no-power-on")
+    # scrcpy 3+ vẫn mở một cửa sổ trống (tên model máy, ví dụ M2101K6G) khi chỉ tắt video; --no-window bỏ hẳn cửa sổ đó.
+    if "--no-window" in flags:cmd.append("--no-window")
     return cmd
 def video_count(keys,serial):
     return sum(k[0]==serial and k[1]!="audio-only" for k in keys)

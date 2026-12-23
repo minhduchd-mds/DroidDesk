@@ -15,10 +15,14 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 from pathlib import Path
-from workspace_core import FILES_REQUEST, launcher_packages, window_geometry
+from workspace_core import FILES_REQUEST, CLOSE_REQUEST, launcher_packages, window_geometry
+import desktop_quality
+import window_helper
+import phone_update
+from mxui_prefs import load_desktop_level, save_desktop_level
 from finder_window import FinderWindow
 from desktop_state import launch_geometry
-from window_native import operate,target_rect
+from window_native import operate,target_rect,window_ready,screen_scale
 from app_catalog import fetch_catalog,app_title
 from lifecycle_state import Lifecycle
 from lifecycle_ui import LifecycleWindow
@@ -33,15 +37,23 @@ from log_tail import LogTail
 from bounded_io import bounded_command
 from ultra_engine import APP_VERSION,clean_engine_env,validate_lab,lab_args,read_log_tail
 from ultra_report import session_report
-from launch_compat import compatible_window_args,launch_error
+from launch_compat import compatible_window_args,launch_error, encoder_failed
 from launch_queue import LaunchQueue
 from dashboard import Dashboard
+from mxui_dashboard import MxuiDashboard
+from mxui_prefs import load_mode
 from catalog_table import can_open
 
 PACKAGE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)+")
 RESOLUTIONS = ("1280x800/160", "1920x1080/240", "720x1280/240", "1920x1080/160", "1280x720/120", "960x540/120", "540x960/180", "480x854/160")
 DESKTOP_PACKAGE = "com.droiddesk.workspace"
 DESKTOP_SIZE = "1920x1080/160"
+def refresh_due(now,last,streaming):
+    """Đang chạy Desktop thì dò máy thưa (10 giây) cho nhẹ; vừa hết phiên là dò lại mỗi 2 giây, để cắm lại cáp thấy máy ngay."""
+    return now-last>=(10.0 if streaming else 2.0)
+
+ADB_LOST = 255   # adb shell thoát mã 255 khi mất thiết bị
+ENGINE_DISCONNECTED = 2   # scrcpy thoát mã 2 khi mất kết nối (rút cáp): không phải lỗi mã hoá, không hạ độ phân giải
 PROFILES = {"Tablet · 1280 × 800": RESOLUTIONS[0], "Media · 1920 × 1080": RESOLUTIONS[1], "Mobile · 720 × 1280": RESOLUTIONS[2], "Desktop · 1920 × 1080": DESKTOP_SIZE}
 AUDIO_MODES = ("Máy tính", "Điện thoại", "Cả hai (Android 13+)")
 
@@ -57,7 +69,7 @@ def performance_options(flags,fps,bitrate):
 
 def valid_resolution(resolution):
     match=re.fullmatch(r"(\d{2,4})x(\d{2,4})/(\d{2,3})",resolution or "")
-    return bool(match and 320<=int(match[1])<=3840 and 320<=int(match[2])<=3840 and int(match[1])*int(match[2])<=3840*2160 and 80<=int(match[3])<=320)
+    return bool(match and 320<=int(match[1])<=3840 and 320<=int(match[2])<=3840 and int(match[1])*int(match[2])<=3840*2160 and 80<=int(match[3])<=480)
 
 def session_budget(mode,role,resolution=None):
     cfg=PERFORMANCE[mode]
@@ -77,6 +89,28 @@ def device_states(output):
         if len(fields) >= 2 and fields[1] in ("device", "offline", "unauthorized", "recovery", "sideload", "bootloader"):
             states[fields[0]] = fields[1]
     return states
+
+def device_models(output):
+    """serial → tên máy từ "adb devices -l" (model:Redmi_Note_10_Pro)."""
+    found={}
+    for line in output.splitlines():
+        m=re.search(r"\bmodel:(\S+)",line)
+        if m:found[line.split()[0]]=m[1].replace("_"," ")
+    return found
+
+def hello_command(adb,serial,name):
+    """Báo cho ứng dụng trên điện thoại biết máy tính đang chờ, đồng thời đọc lựa chọn của người dùng trên điện thoại."""
+    clean=re.sub(r"[^A-Za-z0-9_.-]+","-",name or "")[:40].strip("-.") or "PC"
+    return [adb,"-s",serial,"shell","content","call","--uri",CATALOG_URI,"--method","pcHello","--arg",clean]
+
+def hello_reply(text):
+    """Bundle[{open=true, auto=false}] → {"open":True,"auto":False}; không hiểu thì None."""
+    pairs=dict(re.findall(r"\b(open|auto)=(true|false)\b",text or ""))
+    return {"open":pairs.get("open")=="true","auto":pairs.get("auto","true")=="true"} if pairs else None
+
+def desktop_geometry(x,y,width,height,scale=1.0):
+    """Vị trí cửa sổ Desktop = đúng vùng nội dung của khung chờ (đổi sang điểm ảnh thật nếu Windows phóng to)."""
+    return {"--window-"+k:str(round(v*scale)) for k,v in (("x",x),("y",y),("width",width),("height",height))}
 
 def devices_from_output(output):
     return [serial for serial, state in device_states(output).items() if state == "device"]
@@ -115,22 +149,39 @@ def session_options(flags, audio=False, screen_off=False, keep_awake=False, dupl
         args.extend(["--audio-codec="+codec, "--audio-buffer=100"])
         if duplicate:
             if "--audio-dup" not in flags:
-                raise ValueError("This scrcpy does not support audio duplication.")
+                raise ValueError("DroidDesk Engine không hỗ trợ phát âm thanh ở cả hai nơi.")
             args.append("--audio-dup")
-    for enabled, flag in ((screen_off,"--turn-screen-off"),(keep_awake,"--stay-awake"),(not power_on,"--no-power-on")):
+    # --keep-active giữ sáng mà không đổi cài đặt máy. --stay-awake đổi cài đặt "sáng khi sạc" và có thể không được trả lại
+    # (hai phiên hình và tiếng mở sát nhau làm tiến trình dọn dẹp của scrcpy sập).
+    awake="--keep-active" if "--keep-active" in flags else "--stay-awake"
+    for enabled, flag in ((screen_off,"--turn-screen-off"),(keep_awake,awake),(not power_on,"--no-power-on")):
         if enabled:
             if flag not in flags:
-                raise ValueError("Unsupported scrcpy option: "+flag)
+                raise ValueError("DroidDesk Engine không hỗ trợ tùy chọn: "+flag)
             args.append(flag)
     return args
+
+PHONE_LOCKED = "Điện thoại đang khóa. Mở khóa điện thoại để vào Desktop."
+
+def keyguard_command(adb, serial):
+    return [adb,"-s",serial,"shell","dumpsys activity activities | grep -m1 isKeyguardShowing; true"]
+
+def keyguard_showing(text):
+    """MIUI chặn Desktop mở sau màn hình khóa (cửa sổ đen), nên phải chờ người dùng mở khóa."""
+    return "isKeyguardShowing=true" in (text or "")
+
+def close_apps_with_display(cmd, miui):
+    """MIUI: chuyển cửa sổ tự do về màn hình điện thoại khi đóng Desktop để lại "màn hình chết" vẫn giữ cửa sổ đó; SystemUI chạy lại
+    là sập lặp ("Task appeared more than once") và máy tự khởi động lại. Trên MIUI thì đóng ứng dụng cùng màn hình ảo."""
+    return [a for a in cmd if a!="--no-vd-destroy-content"] if miui else cmd
 
 def app_command(scrcpy, serial, package, resolution, flags, audio=False, **options):
     if not serial or not PACKAGE.fullmatch(package) or not valid_resolution(resolution):
         raise ValueError("Select an authorized device, a valid package and a supported size.")
     if not all(f in flags for f in ("--new-display", "--start-app")):
-        raise ValueError("Install a current official scrcpy with virtual display support.")
+        raise ValueError("DroidDesk Engine thiếu màn hình ảo. Cài lại DroidDesk.")
     args = [scrcpy, "--serial="+serial, "--new-display="+resolution,
-            "--start-app="+package, "--window-title=DroidDesk | "+package]
+            "--start-app="+package, "--window-title="+window_title(package)]
     if "--no-vd-destroy-content" in flags:
         args.append("--no-vd-destroy-content")
     if "--flex-display" in flags:
@@ -138,20 +189,27 @@ def app_command(scrcpy, serial, package, resolution, flags, audio=False, **optio
     args.extend(session_options(flags,audio=audio,**options))
     return args
 
+def window_title(package):
+    # Cửa sổ Desktop chỉ mang tên sản phẩm, đúng như trên thanh tác vụ.
+    return "DroidDesk" if package == DESKTOP_PACKAGE else "DroidDesk · " + package
+
 def mirror_command(scrcpy, serial, flags, **options):
     if not serial: raise ValueError("Select an authorized device.")
     return [scrcpy,"--serial="+serial,"--window-title=DroidDesk | Phone"] + session_options(flags,**options)
 
+CATALOG_URI="content://com.droiddesk.workspace.catalog"
+
 def bridge_command(adb, serial, token, initialize=False):
+    # Bản APK phát hành không debuggable nên không dùng "run-as": đi qua ContentProvider chỉ cho ADB shell.
     if not re.fullmatch(r"[a-f0-9]{32}", token):
         raise ValueError("Invalid bridge token")
-    marker="files/pc-window-session"
-    queue="files/pc-window-requests"
-    script = (f"mkdir -p files && : > {queue} && printf %s {token} > {marker} && printf %s {token} > files/pc-files-capability" if initialize else
-              f'test "$(cat {marker})" = {token} && touch {marker} && cat {queue}')
-    return [adb,"-s",serial,"shell","run-as "+DESKTOP_PACKAGE+" sh -c "+shlex.quote(script)]
+    method="bridgeInit" if initialize else "bridgePoll"
+    return [adb,"-s",serial,"shell","content","call","--uri",CATALOG_URI,"--method",method,"--arg",token]
 
 def bridge_requests(text, token):
+    # "content call" in ra Bundle[{r=dòng1,dòng2}]; tách lại thành từng dòng "token|uuid|gói".
+    found=re.search(r"\br=([^}\]]*)",text or "")
+    if found: text=found[1].replace(",","\n")
     for line in text.splitlines():
         fields=line.split("|")
         if len(fields)==3 and fields[0]==token and re.fullmatch(r"[a-f0-9-]{36}",fields[1]) and PACKAGE.fullmatch(fields[2]) and fields[2]!=DESKTOP_PACKAGE:
@@ -182,7 +240,8 @@ def find_tools():
                 # Prefer the bundled tool even if permissions are missing, so diagnostics can identify the real error.
                 return str(p.resolve())
         return shutil.which(name)
-    return locate("adb"), locate("scrcpy")
+    # Bản cài Windows đổi tên scrcpy.exe thành DroidDesk-Engine.exe (tệp gốc, không sửa nội dung).
+    return locate("adb"), locate("DroidDesk-Engine") or locate("scrcpy")
 
 def run(args, timeout=20, input_text=None):
     return bounded_command(args,timeout,input_text)
@@ -190,10 +249,10 @@ def run(args, timeout=20, input_text=None):
 class Connect(tk.Tk):
     def __init__(self):
         super().__init__()
-        self.title("DroidDesk Connect 0.17.4 · Android Desktop")
+        self.title("DroidDesk")
         self.geometry(f"{min(1400,self.winfo_screenwidth()-60)}x{min(960,self.winfo_screenheight()-90)}")
         self.minsize(min(1000,self.winfo_screenwidth()-60),min(650,self.winfo_screenheight()-90))
-        self.configure(bg="#172333")
+        self.configure(bg="#eef2fd")
         self.adb, self.scrcpy = find_tools()
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.results = Queue()
@@ -223,6 +282,7 @@ class Connect(tk.Tk):
         self.packages = []
         self.busy = False
         self.states = {}
+        self.refreshed_at = 0.0   # lần dò máy gần nhất
         self.loaded_serial = None
         self.connection = tk.StringVar(value="Checking bundled tools…")
         self.serial = tk.StringVar()
@@ -246,6 +306,11 @@ class Connect(tk.Tk):
         self.user_launches=LaunchQueue()
         self.launch_errors={}
         self.started_at={}
+        # Desktop: mức độ phân giải đang dùng theo từng máy (có thể đã tự hạ), và cờ đang khởi động lại.
+        self.desktop_level=load_desktop_level();self.desktop_active={};self.desktop_restarting=False;self.relaunch_serial=None;self.wm_helpers={}
+        # Khung chờ đọc các mốc này để hiện tiến trình chuẩn bị Desktop.
+        self.open_stage=0;self.open_updating=False;self.desktop_exit=0;self.closed_by_phone=set();self.unlock_wait=set();self.desktop_retry={}
+        self.device_models={};self.phone_prefs={}
         self.error_text=tk.StringVar(value="")
         self.finder_window=None
         self.launch_layout=tk.StringVar(value="Tự động")
@@ -253,11 +318,11 @@ class Connect(tk.Tk):
         self.desktop_package=DESKTOP_PACKAGE
         self.run_tool=run
         self.status = tk.StringVar(value="Kết nối điện thoại Android và cấp quyền USB debugging.")
-        self.dashboard=Dashboard(self,PROFILES,AUDIO_MODES,PERFORMANCE)
+        self.dashboard=(MxuiDashboard if load_mode()=="mxui" else Dashboard)(self,PROFILES,AUDIO_MODES,PERFORMANCE)
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.after(150, self.drain)
         self.refresh()
-        self.after(3000, self.auto_refresh)
+        self.after(2000, self.auto_refresh)
         self.after(900, self.poll_bridge)
         self.after(25000,self.monitor_resources)
 
@@ -308,7 +373,9 @@ class Connect(tk.Tk):
                 if key[1]=="audio-only" and self.serial.get()==key[0]:self.audio_status.set("Âm thanh PC: đã dừng; dùng Kết nối lại âm thanh nếu cần")
                 self.power_owners.discard(key)
                 if key[1]==DESKTOP_PACKAGE:
+                    self.desktop_exit=process.returncode;self.open_stage=0
                     self.bridges.pop(key[0],None)
+                    self.stop_wm_helper(key[0])
                     self.pending_children=[p for p in self.pending_children if p[0]!=key[0]]
                 log.finish()
                 details = log.tail(16000).decode("utf-8", errors="replace").strip().splitlines()
@@ -321,7 +388,21 @@ class Connect(tk.Tk):
                 suffix = (" · " + details[-1][:300]) if details and process.returncode else ""
                 measured=fps_summary("\n".join(details))
                 if measured:suffix+=f" · FPS log: {measured['mean']} mean / {measured['count']} samples (tail)"
-                if process.returncode and elapsed<15 and connected and deadline is None:
+                if key[1]==DESKTOP_PACKAGE and connected and self.relaunch_serial==key[0]:
+                    self.relaunch_serial=None;self.after(900,lambda s=key[0]:self.relaunch_desktop(s))
+                    self.status.set("Đang mở lại Desktop với cài đặt mới…")
+                elif key[1]==DESKTOP_PACKAGE and process.returncode not in (0,ENGINE_DISCONNECTED) and elapsed<15 and connected and deadline is None and desktop_quality.lower(self.desktop_active.get(key[0],self.desktop_level)):
+                    self.log_engine(key[0],process.returncode,details);self.desktop_restarting=True
+                    current=self.desktop_active.get(key[0],self.desktop_level);nxt=desktop_quality.lower(current)
+                    if not encoder_failed(details) and time.monotonic()-self.desktop_retry.get(key[0],-99)>30:
+                        # Lỗi tạm thời: thử lại một lần ở đúng mức cũ, không hạ chất lượng oan.
+                        self.desktop_retry[key[0]]=time.monotonic();self.status.set("Desktop chưa mở được, đang thử lại…")
+                    else:
+                        # Máy không mã hoá nổi mức này: tự hạ một bậc rồi mở lại.
+                        self.desktop_active[key[0]]=nxt
+                        self.status.set(f"Điện thoại không chạy được {current.split(' ·')[0]}; chuyển sang {nxt.split(' ·')[0]}.")
+                    self.after(900,lambda s=key[0]:self.relaunch_desktop(s))
+                elif process.returncode not in (0,ENGINE_DISCONNECTED) and elapsed<15 and connected and deadline is None:
                     failure=launch_error(details,process.returncode)
                     self.launch_errors[key]=failure
                     self.error_text.set(key[1]+" · "+failure)
@@ -330,7 +411,7 @@ class Connect(tk.Tk):
         if not self.busy and not self.exiting and self.audio_pending:
             serial=self.serial.get()
             self.audio_pending.intersection_update({serial})
-            if serial in self.audio_pending and (serial,"audio-only") not in self.processes:
+            if serial in self.audio_pending and (serial,"audio-only") not in self.processes and self.audio_may_start(serial):
                 self.audio_pending.discard(serial)
                 if self.states.get(serial)=="device" and audio_requested(self.audio_mode.get()) and video_count(self.processes,serial)>0:
                     self.start_desktop_audio(serial)
@@ -473,6 +554,7 @@ class Connect(tk.Tk):
     def poll_bridge(self):
         self.update_window_stats()
         if self.exiting:return
+        self.check_wm_helpers()
         if not self.busy and self.pending_children:
             serial,package,flags=self.pending_children[0]
             if serial not in self.bridges or self.states.get(serial)!="device":
@@ -508,9 +590,19 @@ class Connect(tk.Tk):
                 for request,package in bridge_requests(output,token):
                     if request in seen: continue
                     seen.add(request)
+                    if package==CLOSE_REQUEST:
+                        # Người dùng bấm "Ngắt kết nối" trên điện thoại.
+                        self.closed_by_phone.add(serial);self.terminate_owned((serial,DESKTOP_PACKAGE),"user");break
                     if package==FILES_REQUEST:
                         if self.serial.get()==serial: self.open_native_files()
                         continue
+                    level=desktop_quality.from_request(package)
+                    if level:
+                        self.set_desktop_level(level,serial);continue
+                    if package==desktop_quality.FREEFORM_REQUEST:
+                        self.enable_freeform(serial);continue
+                    # Ứng dụng mở ngay bên trong Desktop Android; không tạo cửa sổ riêng trên máy tính.
+                    continue
                     key=(serial,package)
                     if key in self.processes:
                         self.status.set("Cửa sổ đã mở: "+package)
@@ -616,6 +708,17 @@ class Connect(tk.Tk):
             self.audio_pending.discard(serial)
             self.audio_status.set("Âm thanh phát trên điện thoại.")
 
+    def audio_may_start(self,serial):
+        """Phiên tiếng chép đè tệp máy chủ scrcpy mà phiên hình đang nạp. Chờ Desktop hiện hình rồi mới mở tiếng."""
+        return (serial,DESKTOP_PACKAGE) not in self.processes or getattr(self.dashboard,"hidden",True)
+
+    def log_engine(self,serial,code,details):
+        """Ghi lý do DroidDesk Engine thoát sớm vào logs/engine.log để tra sau."""
+        log=window_helper.open_log(window_helper.log_path().with_name("engine.log"),serial)
+        if log is None:return
+        try:log.write((f"exit {code}\n"+"\n".join(details[-25:])+"\n").encode("utf-8"))
+        finally:log.close()
+
     def start_desktop_audio(self,serial):
         key=(serial,"audio-only")
         if self.busy or self.exiting or self.states.get(serial)!="device" or key in self.processes:return
@@ -660,7 +763,7 @@ class Connect(tk.Tk):
                 result=fps_summary(content)
                 lines.append(key[1]+": "+str(result) if result else key[1]+": chưa có mẫu FPS.")
             except OSError:lines.append(key[1]+": không đọc được log.")
-        messagebox.showinfo("FPS báo cáo từ scrcpy","\n".join(lines) or "Chưa có phiên.",parent=self)
+        messagebox.showinfo("FPS báo cáo từ DroidDesk Engine","\n".join(lines) or "Chưa có phiên.",parent=self)
 
     def encoder_report(self):
         serial=self.serial.get()
@@ -680,7 +783,7 @@ class Connect(tk.Tk):
         adb, scrcpy = self.adb, self.scrcpy
         def work():
             lines = ["DroidDesk USB diagnostics", f"Host: {platform.system()} {platform.machine()} {platform.release()}"]
-            for name, path in (("ADB",adb),("scrcpy",scrcpy)):
+            for name, path in (("ADB",adb),("DroidDesk Engine",scrcpy)):
                 lines.append(f"{name}: {path or 'not found'}")
                 if path:
                     lines.append("Executable: "+str(os.access(path,os.X_OK)))
@@ -727,24 +830,45 @@ class Connect(tk.Tk):
 
     def auto_refresh(self):
         if self.exiting:return
-        if not self.busy:
+        if not self.busy and refresh_due(time.monotonic(),self.refreshed_at,bool(self.processes)):
             self.refresh(quiet=True)
-        self.after(10000 if self.processes else 3000, self.auto_refresh)
+        self.after(500, self.auto_refresh)
 
     def refresh(self, quiet=False):
+        self.refreshed_at=time.monotonic()
         if not self.adb or not self.scrcpy:
             self.adb, self.scrcpy = find_tools()
         if not self.adb or not self.scrcpy:
-            self.connection.set("Thiếu ADB hoặc scrcpy. Giải nén toàn bộ ZIP.")
+            self.connection.set("Thiếu ADB hoặc DroidDesk Engine. Cài lại DroidDesk.")
             return
-        def done(states):
+        waiting=set(self.unlock_wait);known=self.serial.get();in_desktop={k[0] for k in self.processes if k[1]==DESKTOP_PACKAGE}
+        def work():
+            listing=run([self.adb,"devices","-l"]);states=device_states(listing)
+            ready=[s for s,v in states.items() if v=="device"]
+            serial=known if known in ready else ready[0] if len(ready)==1 else ""
+            prefs={}
+            if serial and serial not in in_desktop:
+                # Chưa cài ứng dụng hoặc bản cũ: không có câu trả lời, dùng mặc định.
+                try:reply=hello_reply(run(hello_command(self.adb,serial,platform.node()),timeout=6))
+                except (RuntimeError,TimeoutError,OSError):reply=None
+                if reply:prefs[serial]=reply
+            unlocked=bool(serial and serial in waiting and not keyguard_showing(run(keyguard_command(self.adb,serial))))
+            return states,device_models(listing),prefs,serial if unlocked else ""
+        def done(result):
+            states,self.device_models,prefs,unlocked = result
+            for serial,reply in prefs.items():
+                if (self.phone_prefs.get(serial) or {}).get("open"):reply["open"]=True   # yêu cầu mở chưa kịp xử lý thì giữ lại
+            self.phone_prefs = prefs
             changed = states != self.states
             lost={s for s,v in self.states.items() if v=="device" and states.get(s)!="device"}
             self.states = states
             for key,record in self.lifecycle.records.items():
                 if record["state"]=="disconnected" and states.get(key[0])=="device" and key not in self.processes:
                     self.inspect_queue.setdefault(key,False)
+            left=getattr(self.dashboard,"devices_left",None)
+            if lost and left:left(lost)   # báo ngay, không để giao diện tự dò: cắm lại quá nhanh sẽ bị lỡ
             for serial in lost:
+                self.unlock_wait.discard(serial)
                 self.audio_pending.discard(serial)
                 self.sensor_samples.pop(serial,None)
                 self.encoder_caps.pop(serial,None)
@@ -777,7 +901,10 @@ class Connect(tk.Tk):
                     self.status.set("Chưa có thiết bị được cấp quyền. Kiểm tra cáp dữ liệu và USB debugging.")
                 else:
                     self.status.set("Thiết bị sẵn sàng. Chọn Mở Desktop Android.")
-        self.submit(lambda: device_states(run([self.adb,"devices","-l"])), done, quiet=quiet)
+            if unlocked and unlocked in self.unlock_wait:
+                self.unlock_wait.discard(unlocked)
+                if unlocked==self.serial.get():self.dashboard.manual_open()
+        self.submit(work, done, quiet=quiet)
 
     def pair_wifi(self):
         if self.busy or not self.adb: return
@@ -837,6 +964,9 @@ class Connect(tk.Tk):
         self.refresh_apps()
 
     def refresh_apps(self):
+        if not hasattr(self.dashboard,"catalog_view"):
+            # Giao diện một cửa sổ không hiện danh sách ứng dụng trên máy tính: đọc ~80 biểu tượng mất 4 giây, bỏ để vào Desktop ngay.
+            self.loaded_serial=self.serial.get() or None;return
         serial=self.serial.get()
         if not serial or not self.adb:return
         def work():
@@ -923,6 +1053,12 @@ class Connect(tk.Tk):
         role="desktop" if package==DESKTOP_PACKAGE else "manual"
         requested_resolution=resolution
         size,fps,bitrate=session_budget(perf_mode,role,resolution)
+        if role=="desktop":
+            # Desktop luôn ở chất lượng đã chọn (mặc định 4K, 60 FPS), không theo chế độ tiết kiệm.
+            window=None
+            if hasattr(self.dashboard,"content_rect"):
+                k=screen_scale();window=tuple(round(v*k) for v in self.dashboard.content_rect()[2:])
+            size,fps,bitrate=desktop_quality.budget(self.desktop_active.get(serial,self.desktop_level),window)
         encoder=None
         if ultra!="Tắt":
             try:size,fps,bitrate,encoder=plan(self.encoder_caps.get(serial,[]),ultra,vcodec,self.ultra_orientation.get()=="Dọc")
@@ -941,12 +1077,17 @@ class Connect(tk.Tk):
         adaptive=self.adaptive.get()
         abuffer=int(self.audio_buffer.get())
         bridge_token = secrets.token_hex(16) if package==DESKTOP_PACKAGE else None
+        extra={}
+        desktop_place={}
+        if package==DESKTOP_PACKAGE and hasattr(self.dashboard,"content_rect"):
+            # Desktop mở đúng vị trí và cỡ của khung chờ: người dùng chỉ thấy một cửa sổ.
+            desktop_place=desktop_geometry(*self.dashboard.content_rect(),scale=screen_scale())
         placement=launch_geometry(self.winfo_screenwidth(),self.winfo_screenheight(),len(self.processes),self.launch_layout.get())
         def make():
             sample=snapshot(run,self.adb,serial) if adaptive else {}
             effective,note=admission(perf_mode,ultra!="Tắt",active,sample,adaptive)
             if active>=PERFORMANCE[effective]["limit"]:raise ValueError("Đã đạt giới hạn phiên theo cấu hình thích ứng.")
-            actual_size,actual_fps,actual_bitrate=(size,fps,bitrate) if ultra!="Tắt" else session_budget(effective,role,requested_resolution)
+            actual_size,actual_fps,actual_bitrate=(size,fps,bitrate) if ultra!="Tắt" or role=="desktop" else session_budget(effective,role,requested_resolution)
             flags=self.flags_cache.get(self.scrcpy)
             if flags is None:
                 flags=run([self.scrcpy,"--help"])
@@ -958,19 +1099,43 @@ class Connect(tk.Tk):
             if duplicate and api<33:
                 raise ValueError("Phát cả hai cần Android 13+. Chọn Máy tính.")
             if package==DESKTOP_PACKAGE:
-                if not run([self.adb,"-s",serial,"shell","pm","path",DESKTOP_PACKAGE]).strip().startswith("package:"):
+                self.open_stage=2;self.open_updating=False
+                # Điện thoại chưa có hoặc có bản cũ hơn APK đi kèm: cài / cập nhật trước khi mở Desktop.
+                bundle=phone_update.bundled()
+                if bundle:
+                    have=phone_update.installed_version(run([self.adb,"-s",serial,"shell","dumpsys","package",DESKTOP_PACKAGE]))
+                    if phone_update.needs_update(have,bundle):
+                        self.open_stage=3;self.open_updating=True
+                        if not phone_update.verified(bundle):raise ValueError("Tệp DroidDesk.apk đi kèm bị hỏng. Cài lại DroidDesk trên máy tính.")
+                        try:out=run(phone_update.install_command(self.adb,serial,bundle),timeout=180)
+                        except (RuntimeError,TimeoutError) as exc:out=str(exc)
+                        ok,message=phone_update.install_result(out)
+                        extra["update"]=message
+                        if not ok and have is None:raise ValueError(message)
+                pm_path=run([self.adb,"-s",serial,"shell","pm","path",DESKTOP_PACKAGE])
+                if not pm_path.strip().startswith("package:"):
                     raise ValueError("Cài DroidDesk Android v0.9+ trước khi mở Desktop.")
                 info=run([self.adb,"-s",serial,"shell","dumpsys","package",DESKTOP_PACKAGE])
                 match=re.search(r"\bversionCode=(\d+)",info)
                 if not match or int(match[1])<9: raise ValueError("Cần DroidDesk Android v0.9+ để mở cửa sổ riêng.")
+                self.open_stage=4
                 run(bridge_command(self.adb,serial,bridge_token,True))
+                # Bộ điều khiển cửa sổ (APK 0.22+): thanh tiêu đề kéo / thu nhỏ / đóng cho cửa sổ ứng dụng.
+                if int(match[1])>=22:
+                    apk=window_helper.apk_path(pm_path)
+                    uid=window_helper.app_uid(run([self.adb,"-s",serial,"shell","pm","list","packages","-U",DESKTOP_PACKAGE]))
+                    if apk and uid:
+                        extra["wm"]=window_helper.helper_command(self.adb,serial,apk,uid)
+                        # Người dùng đã đồng ý bật đa nhiệm thì cấp luôn quyền vẽ thanh tiêu đề (bản 0.21 chưa cấp).
+                        if run([self.adb,"-s",serial,"shell","settings","get","global","enable_freeform_support"]).strip()=="1":
+                            run(window_helper.overlay_command(self.adb,serial),timeout=8)
             opts=dict(audio=audio,duplicate=duplicate,screen_off=screen_off,keep_awake=keep_awake,codec=codec,power_on=first or "--no-power-on" not in flags)
             cmd=app_command(self.scrcpy,serial,package,actual_size,flags,**opts) if package else mirror_command(self.scrcpy,serial,flags,**opts)
             cmd.extend(performance_options(flags,actual_fps,actual_bitrate))
             cmd.extend(decoder_args(flags,decoder,platform.system()))
             if audio:cmd=[a if not a.startswith("--audio-buffer=") else "--audio-buffer="+str(abuffer) for a in cmd]
             if ultra!="Tắt":
-                if not all(f in flags for f in ("--max-fps","--video-bit-rate","--video-codec","--video-encoder")):raise ValueError("scrcpy thiếu tùy chọn Ultra.")
+                if not all(f in flags for f in ("--max-fps","--video-bit-rate","--video-codec","--video-encoder")):raise ValueError("DroidDesk Engine thiếu tùy chọn Ultra.")
                 cmd=[a for a in cmd if not a.startswith(("--video-codec=","--video-buffer=")) and a!="--flex-display"]
                 cmd.extend(extra_flags(flags,vcodec,buffer,encoder,measure))
                 if "--no-downsize-on-error" in flags:cmd.append("--no-downsize-on-error")
@@ -978,6 +1143,12 @@ class Connect(tk.Tk):
             if package and package!=DESKTOP_PACKAGE:
                 cmd=[arg for arg in cmd if arg!="--no-vd-destroy-content"]
                 cmd.extend(f"{flag}={value}" for flag,value in placement.items() if flag in flags)
+            if package==DESKTOP_PACKAGE:
+                miui=bool(run([self.adb,"-s",serial,"shell","getprop","ro.miui.ui.version.name"]).strip())
+                if miui and keyguard_showing(run(keyguard_command(self.adb,serial))):raise RuntimeError(PHONE_LOCKED)
+                cmd=close_apps_with_display(cmd,miui)
+                cmd.extend(f"{flag}={value}" for flag,value in desktop_place.items() if flag in flags)
+                self.open_stage=5
             if not package and "--max-size" in flags:
                 cmd.append("--max-size="+str(max(map(int,actual_size.split("/")[0].split("x")))))
             return compatible_window_args(cmd),flags,actual_size,actual_fps,effective,sample,note
@@ -992,13 +1163,63 @@ class Connect(tk.Tk):
             if ultra!="Tắt" and key in self.processes:self.ultra_sessions.add(key)
             if bridge_token and key in self.processes:
                 self.bridges[serial]=(bridge_token,flags,set())
+            if extra.get("wm") and key in self.processes:self.start_wm_helper(serial,extra["wm"])
+            if extra.get("update"):
+                self.status.set(extra["update"])
+                if not extra["update"].startswith("Đã "):self.error_text.set(extra["update"])
             if not test and key in self.processes and audio_requested(mode) and not audio_state(self.audio_owners,serial):
                 self.audio_pending.add(serial)
         def failed(error):
+            if error==PHONE_LOCKED:
+                self.unlock_wait.add(serial);self.open_stage=0;return   # refresh() dò mỗi 2 giây, mở khóa xong tự mở
             if self.serial.get()==serial:
                 self.launch_errors[key]=error
                 self.error_text.set(key[1]+" · "+error)
         self.submit(make,done,on_error=failed)
+
+    def desktop_visible(self,process,age):
+        """Cửa sổ Desktop đã hiện hình chưa (để ẩn khung chờ đúng lúc)."""
+        return window_ready(process,age)
+
+    def start_wm_helper(self,serial,cmd):
+        self.stop_wm_helper(serial)
+        # Nhật ký bộ điều khiển: %LOCALAPPDATA%\DroidDesk\logs\wm-helper.log (để biết vì sao không kéo được cửa sổ).
+        log=window_helper.open_log(window_helper.log_path(),serial)
+        sink=log if log is not None else subprocess.DEVNULL
+        try:
+            # stdin giữ mở: khi DroidDesk đóng ống này, bộ điều khiển trên điện thoại tự thoát.
+            proc=subprocess.Popen(cmd,shell=False,stdin=subprocess.PIPE,stdout=sink,stderr=sink,env=clean_engine_env(self.adb),**({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}))
+            proc.droiddesk_log=log
+            self.wm_helpers[serial]=proc
+        except OSError as exc:
+            if log is not None:log.close()
+            self.status.set("Không khởi động được bộ điều khiển cửa sổ: "+str(exc))
+
+    def check_wm_helpers(self):
+        """Bộ điều khiển cửa sổ thoát sớm (lỗi trên điện thoại): báo một lần, chỉ chỗ nhật ký."""
+        for serial,proc in list(self.wm_helpers.items()):
+            code=proc.poll()
+            if code is None or getattr(proc,"droiddesk_reported",False):continue
+            proc.droiddesk_reported=True
+            if code==ADB_LOST:continue   # rút cáp: khung chờ đã báo mất kết nối, không báo thêm lỗi bộ điều khiển
+            msg=f"Bộ điều khiển cửa sổ đã dừng (mã {code}). Nhật ký: {window_helper.log_path()}"
+            self.status.set(msg);self.error_text.set(msg)
+
+    def stop_wm_helper(self,serial):
+        proc=self.wm_helpers.pop(serial,None)
+        if proc is None:return
+        try:
+            if proc.stdin:proc.stdin.close()
+        except OSError:pass
+        if proc.poll() is None:
+            try:proc.terminate();proc.wait(timeout=2)
+            except (OSError,subprocess.TimeoutExpired):
+                try:proc.kill()
+                except OSError:pass
+        log=getattr(proc,"droiddesk_log",None)
+        if log is not None:
+            try:log.close()
+            except OSError:pass
 
     def open_native_files(self):
         if self.finder_window is None or not self.finder_window.alive():
@@ -1021,6 +1242,33 @@ class Connect(tk.Tk):
             self.status.set("Phiên đang đóng; thử lại sau khi kết thúc.");return
         self.launch_session(package,PROFILES[self.profile.get()])
 
+    def relaunch_desktop(self,serial):
+        self.desktop_restarting=False
+        if self.exiting or self.serial.get()!=serial or self.states.get(serial)!="device":return
+        if (serial,DESKTOP_PACKAGE) not in self.processes:self.open_legacy_desktop()
+
+    def restart_desktop(self,serial):
+        """Đóng Desktop đang chạy rồi mở lại (đổi độ phân giải, bật đa nhiệm). Không thoát DroidDesk."""
+        key=(serial,DESKTOP_PACKAGE)
+        self.desktop_restarting=True
+        if key in self.processes and key not in self.terminate_deadlines:
+            self.relaunch_serial=serial;self.terminate_owned(key,"restart")
+        elif key not in self.processes:self.after(300,lambda:self.relaunch_desktop(serial))
+
+    def set_desktop_level(self,label,serial=None):
+        save_desktop_level(label);self.desktop_level=label
+        serial=serial or self.serial.get();self.desktop_active.pop(serial,None)
+        if (serial,DESKTOP_PACKAGE) in self.processes:self.restart_desktop(serial)
+
+    def enable_freeform(self,serial):
+        """Người dùng bấm "Bật đa nhiệm" trong Desktop: bật cửa sổ tự do qua ADB rồi mở lại Desktop."""
+        def work():
+            for cmd in desktop_quality.freeform_commands(self.adb,serial):run(cmd,timeout=8)
+            return True
+        def done(_):
+            self.status.set("Đã bật đa nhiệm cửa sổ. Đang mở lại Desktop…");self.restart_desktop(serial)
+        self.submit(work,done)
+
     def recover_desktop(self):
         key=(self.serial.get(),DESKTOP_PACKAGE)
         if key in self.terminate_deadlines:
@@ -1038,9 +1286,17 @@ class Connect(tk.Tk):
         if self.busy:
             self.status.set("Đang có tác vụ ADB. Thử thoát lại khi hoàn tất.");return
         if self.processes and not messagebox.askyesno("Thoát DroidDesk","Đóng tất cả phiên truyền do Connect mở? Lưu dữ liệu trước. Không tự Force Stop ứng dụng.",parent=self):return
+        self.quit_now()
+
+    def quit_now(self):
+        """Thoát không hỏi lại: dùng khi người dùng đã tự đóng cửa sổ Desktop."""
+        if self.exiting:return
+        if self.busy:
+            self.after(400,self.quit_now);return
         self.exiting=True
         self.pending_children.clear();self.audio_pending.clear();self.user_launches.clear();self.inspect_queue.clear();self.bridges.clear()
         for key in list(self.processes):self.terminate_owned(key,"exit")
+        for serial in list(self.wm_helpers):self.stop_wm_helper(serial)
         self.finish_close()
 
     def finish_close(self):
@@ -1056,6 +1312,18 @@ def self_test():
         subprocess.run([exe,*args],env=clean_engine_env(adb),cwd=str(Path(exe).parent),check=True,timeout=20)
     if not Path(scrcpy).with_name("scrcpy-server").is_file():raise RuntimeError("Missing official server")
     print("DroidDesk Connect "+APP_VERSION+" self-test OK")
+def main():
+    """Một bản chạy duy nhất. Mở lần hai chỉ đưa cửa sổ đang chạy lên trước."""
+    from single_instance import SingleInstance
+    from mxui_prefs import prefs_path
+    single=SingleInstance(prefs_path().parent)
+    if not single.acquire():
+        single.request_show();return None
+    app=Connect();app.single=single
+    return app
+
 if __name__ == "__main__":
     if "--self-test" in sys.argv:self_test()
-    else:Connect().mainloop()
+    else:
+        app=main()
+        if app is not None:app.mainloop()

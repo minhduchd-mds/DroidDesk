@@ -1,6 +1,7 @@
 """Host-only Desktop Experience tokens and responsive vector wallpapers."""
 import math
-BG="#101a29"; PANEL="#203247"; FG="#eff5fd"; MUTED="#aabed4"; ACCENT="#7fb9eb"
+import mxui_tokens as mx
+BG=mx.BG; PANEL=mx.SURFACE; FG=mx.TEXT; MUTED=mx.MUTED; ACCENT=mx.ACCENT
 THEMES={
     "Aurora":("#14253d","#667b9c","#465f80","#253c59","#14283f"),
     "Midnight":("#101528","#413959","#49496d","#292c4e","#171e37"),

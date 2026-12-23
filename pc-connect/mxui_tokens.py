@@ -1,0 +1,19 @@
+"""TỰ SINH từ design/mxui/mxui.tokens.json. Không sửa tay."""
+BG="#f4f7fb"
+BG2="#eef4ff"
+SURFACE="#ffffff"
+SURFACE2="#f1f4f9"
+LINE="#d9e0ea"
+TEXT="#0e1a33"
+MUTED="#5b6b85"
+BRAND="#1554e6"
+BRAND_HI="#2f6fe8"
+ON_BRAND="#ffffff"
+ACCENT="#dce8ff"
+ON_ACCENT="#1554e6"
+OK="#1f7a3a"
+WARN="#9a4a00"
+BAD="#b3261e"
+RADIUS={'xs': 8, 'sm': 12, 'md': 16, 'lg': 20, 'xl': 28, 'pill': 999}
+SPACE={1: 4, 2: 8, 3: 12, 4: 16, 5: 20, 6: 24, 8: 32, 12: 48}
+FONT_SIZE={'caption': 12, 'body': 14, 'title': 16, 'heading': 18, 'section': 20, 'hero': 24}

@@ -1,0 +1,11 @@
+DroidDesk bundles these unmodified third-party components:
+
+1. scrcpy v5.0.1 for Windows (includes adb), folder app\tools
+   https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-win64-v5.0.1.zip
+   SHA-256 b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5
+   License: Apache 2.0 (app\tools\LICENSE.txt)
+
+2. CPython 3.12.16 (python-build-standalone 20261211, x86_64-pc-windows-msvc), folder runtime
+   https://github.com/astral-sh/python-build-standalone/releases/tag/20261211
+   SHA-256 of archive 7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd
+   License: PSF (runtime\LICENSE.txt); Tcl/Tk under the Tcl license.

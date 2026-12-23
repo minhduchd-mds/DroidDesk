@@ -25,7 +25,7 @@ class FinderWindow:
         if self.panel is not None:self.panel.destroy();self.panel=None
     def open_files(self):
         self.hide_panel();self.parts=[];self.serial=self.host.serial.get()
-        self.panel=tk.Frame(self.canvas,bg=PANEL,highlightbackground="#627894",highlightthickness=1)
+        self.panel=tk.Frame(self.canvas,bg=PANEL,highlightbackground="#d9e0ea",highlightthickness=1)
         self.panel.pack(fill="both",expand=True,padx=12,pady=12)
         top=tk.Frame(self.panel,bg=PANEL);top.pack(fill="x")
         tk.Label(top,text="Finder · Tệp trên điện thoại",bg=PANEL,fg=FG,font=("Arial",15,"bold")).pack(side="left",padx=12,pady=8)

@@ -22,6 +22,10 @@ class SchedulerTests(unittest.TestCase):
         with self.assertRaises(ValueError):audio_command("scrcpy","ABC",flags.replace("--require-audio",""),"aac")
         self.assertNotIn("--new-display",cmd)
         with self.assertRaises(ValueError):audio_command("scrcpy","ABC",flags,"opus",999)
+        # Bản scrcpy có --no-window: phiên âm thanh không mở cửa sổ trống mang tên model máy.
+        self.assertNotIn("--no-window",cmd)
+        quiet=audio_command("scrcpy","ABC",flags+" --no-window","opus",100,False)
+        self.assertIn("--no-window",quiet)
         self.assertEqual(video_count([("ABC","audio-only"),("ABC","com.demo.app"),("DEF","phone")],"ABC"),1)
     def test_sensor(self):
         self.assertEqual(battery_temperature("  temperature: 425"),42.5)

@@ -16,7 +16,8 @@ class WorkspaceTests(unittest.TestCase):
         self.assertEqual(g["--window-width"],400)
         self.assertLess(g["--window-height"],1080)
     def test_bridge_capability(self):
-        self.assertIn("pc-files-capability",bridge_command("adb","ABC","a"*32,True)[-1])
+        # bridgeInit trên điện thoại ghi cả pc-files-capability (PcBridge.init); máy tính chỉ gọi đúng phương thức.
+        self.assertIn("bridgeInit",bridge_command("adb","ABC","a"*32,True))
     def test_smooth_single_stream(self):
         self.assertEqual(session_budget("Mượt 60 FPS (thử)","app"),("720x1280/240",60,"6M"))
         self.assertEqual(PERFORMANCE["Mượt 60 FPS (thử)"]["limit"],1)
