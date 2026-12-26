@@ -1,0 +1,10 @@
+{
+  "identifier": "local-main",
+  "description": "Local Control Center only; no shell or filesystem plugin permissions",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

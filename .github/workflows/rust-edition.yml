@@ -1,0 +1,79 @@
+name: DroidDesk Rust Alpha
+on:
+  push:
+    branches: ["feat/rust-edition"]
+    paths: ["rust-connect/**", ".github/workflows/rust-edition.yml"]
+  pull_request:
+    paths: ["rust-connect/**", ".github/workflows/rust-edition.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust-connect
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable && rustup default stable
+      - run: cargo test -p droiddesk-core
+      - run: node --check ui/app.js
+      - run: node --test tests/ui.test.cjs
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            platform: macOS-x64
+          - os: macos-15
+            platform: macOS-arm64
+          - os: windows-latest
+            platform: Windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: rust-connect
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: bash
+        run: rustup update stable && rustup default stable
+      - run: cargo test -p droiddesk-core
+      - run: cargo build --release -p droiddesk-connect
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Bundle verified official tools and run Rust self-test
+        run: python package_all.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DroidDesk-Rust-0.18.2-All-in-One-${{ matrix.platform }}
+          path: rust-connect/DroidDesk-Rust-0.18.2-All-in-One-*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: [core, desktop]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/rust-edition'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: DroidDesk-Rust-0.18.2-All-in-One-*
+          merge-multiple: true
+          path: dist
+      - name: Publish Rust Alpha prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.zip > SHA256SUMS.txt
+          if gh release view rust-v0.18.2 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "Existing release preserved"; exit 0; fi
+          gh release create rust-v0.18.2 *.zip SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "DroidDesk Rust v0.18.2 Connection Alpha" --notes "Portable Rust and Tauri with pinned official ADB/scrcpy. Connection verification, opt-in bounded Wi-Fi recovery, multi-device heartbeat. Physical Android QA pending. No new APK; requires v0.13.0. Unsigned portable binary; system WebView required."
