@@ -1,5 +1,27 @@
 # DroidDesk
 
+Dùng ứng dụng Android trên màn hình máy tính.
+
+**Android · Windows · macOS**　·　[Trang dự án](https://minhduchd-mds.github.io/droiddesk/)　·　[CI](https://github.com/minhduchd-mds/DroidDesk/actions)
+
+## Trải nghiệm chính
+
+Chọn điện thoại → Xác nhận kết nối USB → Mở ứng dụng trên desktop.
+
+> Âm thanh và thao tác bàn phím phụ thuộc phiên bản Android và ứng dụng.
+
+## Bắt đầu
+
+Xem [Download and connect](#download-and-connect) để chọn gói cài đặt và ghép nối thiết bị.
+
+## Cấu trúc chính
+
+[`pc-connect/`](pc-connect/)　·　[`docs/`](docs/)　·　[`research/`](research/)
+
+---
+
+## Tài liệu kỹ thuật
+
 **Turn your Android phone into a desktop workspace on Windows and macOS.**
 
 [Downloads](https://github.com/minhduchd-mds/DroidDesk/releases) · [Build status](https://github.com/minhduchd-mds/DroidDesk/actions) · [Report a bug](https://github.com/minhduchd-mds/DroidDesk/issues)
